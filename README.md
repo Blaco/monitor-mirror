@@ -63,9 +63,9 @@ This produces `mirror.exe`. The first launch opens the setup window.
 | **V-Sync** | Synchronize presentation with the target monitor refresh rate. Off by default. |
 | **Low latency** | Prefer the newest frame and skip unchanged-frame presentation work. Off by default. |
 | **Show cursor** | Draw the mouse pointer on the mirrored output. |
-| **Black background** | Fill unused parts of the target region with black in fixed-source mode. |
+| **Black background** | Fill the rest of the target display with black in fixed-source mode. |
 | **Rotation / Flip X / Flip Y** | Control mirrored image orientation in fixed-source mode. |
-| **Lock cursor to active screens** | Automatic for full-display mirrors and optional for partial mirrors. The lock leaves room for the visible cursor image. Hold **Right Shift** to reach the last source pixel. Pause to use the target desktop. Floating mirrors leave the cursor unrestricted. |
+| **Lock cursor to active screens** | Follow Mouse and full-display mirrors lock automatically. The checkbox is editable for a fixed source with a partial target and Black background off. Floating mode leaves the cursor free. Pause mirroring to access the target desktop. |
 | **Keep windows off mirror monitor** | Relocate ordinary application windows away from the mirror monitor. |
 | **Floating window** | Show the mirror in a separate window instead of on a dedicated target monitor. |
 | **Log to file** | Write diagnostic output to `mirror.log`. |
@@ -87,7 +87,7 @@ The Magnifier tab adds a configurable lens on the mirrored output only.
 
 Settings are stored in `mirror.cfg` beside the executable. Use **Import** and **Export** in the setup window to load or save configurations.
 
-If setup is opened while mirroring is active, the stream continues until new settings are applied.
+If Setup is opened while mirroring is active, the stream continues until new settings are applied.
 
 ## Project layout
 

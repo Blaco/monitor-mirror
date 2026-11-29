@@ -387,7 +387,7 @@ struct DlgState {
     HWND hFps=0, hVsync=0, hCursor=0, hCover=0;
 
     HWND hRot=0, hFlipH=0, hFlipV=0, hWindowed=0, hLog=0, hLockCursor=0, hLowLatency=0, hGuardWindows=0;
-    HWND hAutomaticCursorLock=nullptr;
+    bool partialCursorLock=false;
     HWND hTab=nullptr, hMagEnable=nullptr, hMagMode=nullptr, hMagShape=nullptr;
     HWND hMagW=nullptr, hMagH=nullptr, hMagZoom=nullptr, hMagEdge=nullptr;
     HWND hMagBorder=nullptr, hMagColor=nullptr, hMagSharp=nullptr, hMagKey=nullptr;
@@ -494,8 +494,8 @@ static void updateCursorLockControl(DlgState* s) {
     bool floating=!follow && SendMessageW(s->hWindowed,BM_GETCHECK,0,0)==BST_CHECKED;
     bool cover=SendMessageW(s->hCover,BM_GETCHECK,0,0)==BST_CHECKED;
     bool automatic=MirrorOccupiesDisplay(follow,floating,cover,s->tgt.region,s->tgt.mon);
-    ShowWindow(s->hLockCursor,s->page==0 && !floating && !automatic?SW_SHOWNA:SW_HIDE);
-    ShowWindow(s->hAutomaticCursorLock,s->page==0 && automatic?SW_SHOWNA:SW_HIDE);
+    EnableWindow(s->hLockCursor,!floating && !automatic);
+    SendMessageW(s->hLockCursor,BM_SETCHECK,(automatic || (!floating && s->partialCursorLock))?BST_CHECKED:BST_UNCHECKED,0);
 }
 
 static void writeTgtFields(DlgState* s){
@@ -686,7 +686,7 @@ static void controlsFromConfig(DlgState* s, const MirrorConfig& c){
     SendMessageW(s->hFlipV, BM_SETCHECK, c.flipV ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(s->hWindowed, BM_SETCHECK, c.windowed ? BST_CHECKED : BST_UNCHECKED, 0);
 
-    SendMessageW(s->hLockCursor, BM_SETCHECK, c.lockCursor ? BST_CHECKED : BST_UNCHECKED, 0);
+    s->partialCursorLock=c.lockCursor;
     SendMessageW(s->hGuardWindows, BM_SETCHECK, c.guardWindows ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(s->hLowLatency, BM_SETCHECK, c.lowLatency ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(s->hLog, BM_SETCHECK, c.log ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -737,7 +737,7 @@ static bool configFromControls(DlgState* s, MirrorConfig& c){
     c.windowed = SendMessageW(s->hWindowed, BM_GETCHECK, 0, 0) == BST_CHECKED;
     c.flipH    = SendMessageW(s->hFlipH,    BM_GETCHECK, 0, 0) == BST_CHECKED;
     c.flipV    = SendMessageW(s->hFlipV,    BM_GETCHECK, 0, 0) == BST_CHECKED;
-    c.lockCursor = SendMessageW(s->hLockCursor, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    c.lockCursor = s->partialCursorLock;
     c.guardWindows = SendMessageW(s->hGuardWindows, BM_GETCHECK, 0, 0) == BST_CHECKED;
     c.lowLatency = SendMessageW(s->hLowLatency, BM_GETCHECK, 0, 0) == BST_CHECKED;
     c.log      = SendMessageW(s->hLog,      BM_GETCHECK, 0, 0) == BST_CHECKED;
@@ -954,7 +954,7 @@ static void createOptionTooltips(HWND hwnd, DlgState* s, HINSTANCE hi) {
     add(s->hFlipV, L"Flip the mirrored image top to bottom. Fixed-source mode only.");
     add(s->hWindowed, L"Use a movable, resizable mirror window instead of a dedicated mirror display. Cursor confinement and window protection are inactive in this mode. Fixed-source mode only.");
     add(s->hLog, L"Write diagnostic information to mirror.log next to mirror.exe. Useful for troubleshooting; leave off for normal use.");
-    add(s->hLockCursor, L"Keep the cursor off the target monitor when the mirror covers only part of it. Hold Right Shift to reach the last pixel of a source. Pause to access the target.");
+    add(s->hLockCursor, L"Editable in fixed-source mode when the target box covers only part of the display and Black background is off. Pause to access the target.");
     add(s->hMagEnable,L"Enable a local lens on the mirrored image only. The working monitor and actual pointer are unchanged.");
     add(s->hMagMode,L"Toggle with a hotkey, show while holding it, or always show the lens while the pointer is in the captured area.");
     add(s->hMagShape,L"Choose ellipse, rectangle, or rounded rectangle. Equal width and height produce a circle or square.");
@@ -1145,8 +1145,6 @@ static void createControls(HWND hwnd, DlgState* s, HINSTANCE hi, const std::wstr
     s->hWindowed=makeCheck(hwnd,hi,ID_WINDOWED,L"Floating window",dx,oy+40,196,24);
     s->hLog=makeCheck(hwnd,hi,ID_LOG,L"Log to file",dx+210,oy+40,190,24);
     s->hLockCursor=makeCheck(hwnd,hi,ID_LOCK_CURSOR,L"Lock cursor to active screens",dx,oy+72,innerW,24);
-    s->hAutomaticCursorLock=makeLabel(hwnd,hi,L"Automatic cursor lock · Right Shift reaches the edge",dx,oy+72,innerW,24);
-    ShowWindow(s->hAutomaticCursorLock,SW_HIDE);
     s->hGuardWindows=makeCheck(hwnd,hi,ID_GUARD_WINDOWS,L"Keep windows off mirror monitor",dx,oy+104,innerW,24);
 
     // The pages share the parent and Save/Cancel buttons; switching pages
@@ -1241,6 +1239,16 @@ static void moveSetup(HWND hwnd,HMONITOR monitor) {
         SetWindowPos(hwnd,nullptr,origin.x,origin.y,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
     }
     SetForegroundWindow(hwnd);
+}
+
+static void showSelectedPage(HWND hwnd, DlgState* s) {
+    if(s->page==1) commitMagnifierValues(s);
+    s->page=(int)SendMessageW(s->hTab,TCM_GETCURSEL,0,0);
+    for(HWND h:s->mirrorPage) ShowWindow(h,s->page==0?SW_SHOWNA:SW_HIDE);
+    for(HWND h:s->magPage) ShowWindow(h,s->page==1?SW_SHOWNA:SW_HIDE);
+    updateCursorLockControl(s);
+    InvalidateRect(s->hTab,nullptr,TRUE);
+    InvalidateRect(hwnd,nullptr,FALSE);
 }
 
 static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp){
@@ -1340,13 +1348,7 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp){
         break;
     case WM_NOTIFY:
         if(s && ((NMHDR*)lp)->hwndFrom==s->hTab && ((NMHDR*)lp)->code==TCN_SELCHANGE) {
-            if(s->page==1) commitMagnifierValues(s);
-            s->page=(int)SendMessageW(s->hTab,TCM_GETCURSEL,0,0);
-            for(HWND h:s->mirrorPage) ShowWindow(h,s->page==0?SW_SHOWNA:SW_HIDE);
-            for(HWND h:s->magPage) ShowWindow(h,s->page==1?SW_SHOWNA:SW_HIDE);
-            updateCursorLockControl(s);
-            InvalidateRect(s->hTab,nullptr,TRUE);
-            InvalidateRect(hwnd,nullptr,FALSE); return 0;
+            showSelectedPage(hwnd,s); return 0;
         }
         break;
     case WM_COMMAND: {
@@ -1405,6 +1407,7 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp){
         }
         if (code == BN_CLICKED){
             if (id == ID_LOW_LATENCY || id == ID_WINDOWED) { updateModeControls(s); return 0; }
+            if (id == ID_LOCK_CURSOR) { s->partialCursorLock=IsDlgButtonChecked(hwnd,id)==BST_CHECKED; return 0; }
             if (id == ID_COVER) { updateCursorLockControl(s); return 0; }
             if (id == ID_REFRESH){ hideIdentify(hwnd, s); refreshMonitors(s); return 0; }
             if (id == ID_IDENTIFY){ showIdentify(hwnd, s); return 0; }

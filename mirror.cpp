@@ -958,9 +958,6 @@ struct CursorReachCache {
     HCURSOR shape=nullptr;
     CursorReach reach{};
     CursorReach read() {
-        // Right Shift allows the hotspot to reach the full source edge.
-        // The target itself is still excluded.
-        if (GetAsyncKeyState(VK_RSHIFT)&0x8000) return {};
         CURSORINFO info{};
         info.cbSize=sizeof(info);
         if (GetCursorInfo(&info) && info.hCursor) {
