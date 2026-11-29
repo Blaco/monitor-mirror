@@ -48,6 +48,7 @@
 #include "config_gui.h"
 #include "window_guard.h"
 #include "magnifier_geometry.h"
+#include "cursor_lock_geometry.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -903,9 +904,44 @@ static void showMenu(HWND hwnd) {
 static bool g_mouseLocked = false;
 static RECT g_lockRect{};
 static HANDLE g_cursorStop = nullptr, g_cursorThread = nullptr;
-static RECT g_cursorTarget{};
+static RECT g_cursorTarget{}, g_cursorBounds{};
 static std::vector<RECT> g_cursorSources;
+
+struct CursorReachCache {
+    HCURSOR shape=nullptr;
+    CursorReach reach{};
+    CursorReach read() {
+        CURSORINFO info{};
+        info.cbSize=sizeof(info);
+        if (GetCursorInfo(&info) && info.hCursor) {
+            if (shape==info.hCursor) return reach;
+            shape=info.hCursor;
+        } else if (shape) {
+            return reach;
+        }
+        LONG nominalW=std::max(0,GetSystemMetrics(SM_CXCURSOR)-1);
+        LONG nominalH=std::max(0,GetSystemMetrics(SM_CYCURSOR)-1);
+        reach={nominalW,nominalH,nominalW,nominalH};
+        ICONINFO icon{};
+        if (!shape || !GetIconInfo(shape,&icon)) return reach;
+        BITMAP bitmap{};
+        if (GetObjectW(icon.hbmColor?icon.hbmColor:icon.hbmMask,sizeof(bitmap),&bitmap)) {
+            LONG w=bitmap.bmWidth, h=bitmap.bmHeight/(icon.hbmColor?1:2);
+            if (w>0 && h>0) {
+                LONG x=std::min(static_cast<LONG>(icon.xHotspot),w-1);
+                LONG y=std::min(static_cast<LONG>(icon.yHotspot),h-1);
+                reach={x,y,w-1-x,h-1-y};
+            }
+        }
+        if (icon.hbmColor) DeleteObject(icon.hbmColor);
+        if (icon.hbmMask) DeleteObject(icon.hbmMask);
+        return reach;
+    }
+};
+static CursorReachCache g_nativeCursorReach;
+
 static DWORD WINAPI cursorWorker(LPVOID) {
+    CursorReachCache cursor;
     DWORD delay = 2;
     while (WaitForSingleObject(g_cursorStop, delay) == WAIT_TIMEOUT) {
         POINT p{};
@@ -915,28 +951,21 @@ static DWORD WINAPI cursorWorker(LPVOID) {
         desktop.bottom = desktop.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
         RECT existing{};
         if (!GetClipCursor(&existing) || !EqualRect(&desktop, &existing)) { delay = 12; continue; }
-        if (!PtInRect(&g_cursorTarget, p)) {
-            LONG dx = std::max({g_cursorTarget.left-p.x, p.x-g_cursorTarget.right+1, 0L});
-            LONG dy = std::max({g_cursorTarget.top-p.y, p.y-g_cursorTarget.bottom+1, 0L});
+        RECT exclusion=CursorExclusion(g_cursorTarget,cursor.read());
+        if (!PtInRect(&exclusion, p)) {
+            LONG dx = std::max({exclusion.left-p.x, p.x-exclusion.right+1, 0L});
+            LONG dy = std::max({exclusion.top-p.y, p.y-exclusion.bottom+1, 0L});
             delay = (dx > 150 || dy > 150) ? 8 : 2;
             continue;
         }
         delay = 2;
-        POINT best{};
-        double bestDist = 1e100;
-        for (const RECT& r : g_cursorSources) {
-            POINT q{std::clamp(p.x, r.left, r.right - 1),
-                    std::clamp(p.y, r.top, r.bottom - 1)};
-            double dx = double(p.x) - q.x, dy = double(p.y) - q.y;
-            double dist = dx*dx + dy*dy;
-            if (dist < bestDist) { bestDist = dist; best = q; }
-        }
         RECT clip{};
-        if (bestDist < 1e100 && GetClipCursor(&clip) && PtInRect(&clip, best)) {
-            POINT now{};
-            if (GetCursorPos(&now) && PtInRect(&g_cursorTarget, now))
-                SetCursorPos(best.x, best.y);
-        }
+        POINT now{}, best{};
+        if (GetClipCursor(&clip) && EqualRect(&clip,&desktop) &&
+            GetCursorPos(&now) && PtInRect(&exclusion,now) &&
+            (NearestCursorPoint(now,g_cursorSources,exclusion,best) ||
+             NearestCursorPoint(now,g_cursorSources,g_cursorTarget,best)) && PtInRect(&clip,best))
+            SetCursorPos(best.x,best.y);
     }
     return 0;
 }
@@ -946,8 +975,9 @@ static void stopMouseLock() {
         WaitForSingleObject(g_cursorThread, INFINITE);
         CloseHandle(g_cursorThread); CloseHandle(g_cursorStop);
         g_cursorThread = g_cursorStop = nullptr;
-        g_cursorSources.clear();
     }
+    g_cursorSources.clear();
+    g_nativeCursorReach={};
     if (g_mouseLocked) {
         RECT current{};
         if (GetClipCursor(&current) && EqualRect(&current, &g_lockRect))
@@ -962,33 +992,35 @@ static bool startMouseLock() {
     desktop.bottom = desktop.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
     RECT current{};
     if (!GetClipCursor(&current)) return false;
-    if (g_mouseLocked) {
-        if (EqualRect(&current, &g_lockRect)) return true;
-        if (!EqualRect(&current, &desktop)) { g_mouseLocked=false; return true; } // respect another app's clip
-        return ClipCursor(&g_lockRect) != FALSE;
+    bool ownsClip=g_mouseLocked && EqualRect(&current,&g_lockRect);
+    if (!ownsClip && !EqualRect(&current,&desktop)) {
+        g_mouseLocked=false; // Respect a different application's confinement.
+        return true;
     }
-    int ti = ResolveMonitor(g_monitors, g_cfg.target);
-    if (ti < 0) return false;
-    RECT bounds{};
-    bool first = true;
-    g_cursorSources.clear();
-    for (int i = 0; i < (int)g_monitors.size(); ++i) {
-        if (i == ti) continue;
-        const RECT& r = g_monitors[i].rect;
-        g_cursorSources.push_back(r);
-        if (first) { bounds = r; first = false; }
-        else { RECT merged{}; UnionRect(&merged, &bounds, &r); bounds = merged; }
+    if (g_cursorSources.empty()) {
+        int ti=ResolveMonitor(g_monitors,g_cfg.target);
+        if (ti<0) return false;
+        g_cursorTarget=g_monitors[ti].rect;
+        for (int i=0;i<(int)g_monitors.size();++i) {
+            if (i==ti) continue;
+            const RECT& rect=g_monitors[i].rect;
+            if (g_cursorSources.empty()) g_cursorBounds=rect;
+            else UnionRect(&g_cursorBounds,&g_cursorBounds,&rect);
+            g_cursorSources.push_back(rect);
+        }
+        if (g_cursorSources.empty()) return false;
     }
-    if (first) return false;
-    RECT overlap{};
-    if (!IntersectRect(&overlap, &bounds, &g_monitors[ti].rect)) {
-        if (!EqualRect(&current, &desktop)) return true;
-        if (!ClipCursor(&bounds)) return false;
-        g_lockRect = bounds;
+
+    RECT clip{};
+    if (CursorClip(g_cursorBounds,g_cursorTarget,CursorExclusion(g_cursorTarget,g_nativeCursorReach.read()),clip)) {
+        if (ownsClip && EqualRect(&clip,&g_lockRect)) return true;
+        if (!ClipCursor(&clip)) return false;
+        g_lockRect = clip;
         g_mouseLocked = true;
         return true;
     }
-    g_cursorTarget = g_monitors[ti].rect;
+    if (ownsClip && !ClipCursor(nullptr)) return false;
+    g_mouseLocked=false;
     g_cursorStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!g_cursorStop) return false;
     g_cursorThread = CreateThread(nullptr, 0, cursorWorker, nullptr, 0, nullptr);
@@ -1049,8 +1081,15 @@ static LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
     case WM_TRAY_STATE: updateTray(wp != 0); return 0;
     case WM_DIAGNOSTICS: {
         std::wstring* message=reinterpret_cast<std::wstring*>(lp);
-        // This runs on the UI thread, not the renderer.
-        MessageBoxW(hwnd,message->c_str(),L"Mirror - Performance diagnostics",MB_OK|MB_ICONINFORMATION);
+        // Anchor the dialog on the pointer's display so confinement can stay
+        // active even when the full-screen mirror covers the primary display.
+        POINT point{};
+        HWND anchor=nullptr;
+        if (GetCursorPos(&point))
+            anchor=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"",WS_POPUP,
+                point.x,point.y,1,1,hwnd,nullptr,g_hInst,nullptr);
+        MessageBoxW(anchor?anchor:hwnd,message->c_str(),L"Mirror - Performance diagnostics",MB_OK|MB_ICONINFORMATION);
+        if (anchor) DestroyWindow(anchor);
         delete message; g_diagnosticsOpen=false; wakeRenderer(); return 0;
     }
     case WM_NOTICE: {
@@ -1217,7 +1256,6 @@ static DWORD WINAPI renderWorker(LPVOID) {
             prevPresents=m.presents; prevCopies=m.captures; sampleAt=sampleNow;
         }
         if (g_diagnostics.exchange(false) && !g_diagnosticsOpen.exchange(true)) {
-            stopMouseLock();
             wchar_t details[1024]{};
             std::wstring src=L"(none)", target=L"(none)";
             int hz=0, targetHz=0;
@@ -1237,9 +1275,11 @@ static DWORD WINAPI renderWorker(LPVOID) {
             if (!PostMessageW(g_controller,WM_DIAGNOSTICS,0,(LPARAM)copy)) { delete copy; g_diagnosticsOpen=false; }
         }
         if (active != appliedEnabled) { showMirror(active); appliedEnabled=active; m.redrawNeeded=true; if (!active && ready) m.releaseFrame(); }
+        bool dedicated=active && (g_cfg.followMouse || !g_cfg.windowed);
+        int target=dedicated?ResolveMonitor(g_monitors,g_cfg.target):-1;
         // Guard stays active during settings and diagnostics; floating mirrors do not reserve a monitor.
-        if (active && g_cfg.guardWindows && (g_cfg.followMouse || !g_cfg.windowed)) {
-            if (!g_windowGuard.start(g_hwnd, g_monitors, ResolveMonitor(g_monitors,g_cfg.target),
+        if (dedicated && g_cfg.guardWindows) {
+            if (!g_windowGuard.start(g_hwnd, g_monitors, target,
                                      ResolveMonitor(g_monitors,g_cfg.source)) && !guardWarned) {
                 notice(L"Window guard is unavailable; mirroring continues."); guardWarned=true;
             }
@@ -1249,7 +1289,11 @@ static DWORD WINAPI renderWorker(LPVOID) {
             if (timerWanted) { fineTimer=timeBeginPeriod(1)==TIMERR_NOERROR; }
             else { timeEndPeriod(1); fineTimer=false; }
         }
-        if (active && !g_diagnosticsOpen && g_cfg.lockCursor && (g_cfg.followMouse || !g_cfg.windowed)) {
+        const auto& region=g_cfg.target;
+        RECT targetArea{region.x,region.y,region.x+region.w,region.y+region.h};
+        const MonitorInfo* targetMonitor=target>=0?&g_monitors[target]:nullptr;
+        if (dedicated && (g_cfg.lockCursor ||
+            MirrorOccupiesDisplay(g_cfg.followMouse,g_cfg.windowed,g_cfg.cover,targetArea,targetMonitor))) {
             if (!startMouseLock() && !lockWarned) { notice(L"Cursor confinement is unavailable; mirroring continues."); lockWarned=true; }
         } else stopMouseLock();
         unsigned long size=g_resize.exchange(0);

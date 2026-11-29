@@ -65,7 +65,7 @@ This produces `mirror.exe`. The first launch opens the setup window.
 | **Show cursor** | Draw the mouse pointer on the mirrored output. |
 | **Black background** | Fill unused parts of the target region with black in fixed-source mode. |
 | **Rotation / Flip X / Flip Y** | Control mirrored image orientation in fixed-source mode. |
-| **Lock cursor to active screens** | Keep the mouse pointer off the dedicated mirror monitor while mirroring, including when Setup is open. |
+| **Lock cursor to active screens** | Optional for a partial mirror. Full-display mirroring excludes the target automatically and keeps the cursor image clear of shared display edges. Pause to use the target desktop. Floating mirrors leave the cursor unrestricted. |
 | **Keep windows off mirror monitor** | Relocate ordinary application windows away from the mirror monitor. |
 | **Floating window** | Show the mirror in a separate window instead of on a dedicated target monitor. |
 | **Log to file** | Write diagnostic output to `mirror.log`. |

@@ -378,6 +378,7 @@ struct DlgState {
     HWND hFps=0, hVsync=0, hCursor=0, hCover=0;
 
     HWND hRot=0, hFlipH=0, hFlipV=0, hWindowed=0, hLog=0, hLockCursor=0, hLowLatency=0, hGuardWindows=0;
+    HWND hAutomaticCursorLock=nullptr;
     HWND hTab=nullptr, hMagEnable=nullptr, hMagMode=nullptr, hMagShape=nullptr;
     HWND hMagW=nullptr, hMagH=nullptr, hMagZoom=nullptr, hMagEdge=nullptr;
     HWND hMagBorder=nullptr, hMagColor=nullptr, hMagSharp=nullptr, hMagKey=nullptr;
@@ -479,6 +480,15 @@ static void writeSrcFields(DlgState* s){
     setIntF(s->hSrcH, s->src.region.bottom - s->src.region.top);
     s->syncing = false;
 }
+static void updateCursorLockControl(DlgState* s) {
+    bool follow=(int)SendMessageW(s->hSrcCombo,CB_GETCURSEL,0,0)==(int)s->mons->size();
+    bool floating=!follow && SendMessageW(s->hWindowed,BM_GETCHECK,0,0)==BST_CHECKED;
+    bool cover=SendMessageW(s->hCover,BM_GETCHECK,0,0)==BST_CHECKED;
+    bool automatic=MirrorOccupiesDisplay(follow,floating,cover,s->tgt.region,s->tgt.mon);
+    ShowWindow(s->hLockCursor,s->page==0 && !floating && !automatic?SW_SHOWNA:SW_HIDE);
+    ShowWindow(s->hAutomaticCursorLock,s->page==0 && automatic?SW_SHOWNA:SW_HIDE);
+}
+
 static void writeTgtFields(DlgState* s){
     s->syncing = true;
     setIntF(s->hTgtX, s->tgt.region.left);
@@ -486,6 +496,7 @@ static void writeTgtFields(DlgState* s){
     setIntF(s->hTgtW, s->tgt.region.right - s->tgt.region.left);
     setIntF(s->hTgtH, s->tgt.region.bottom - s->tgt.region.top);
     s->syncing = false;
+    updateCursorLockControl(s);
 }
 
 // re-shape the target box to the (rotation-adjusted) source aspect
@@ -535,7 +546,7 @@ static void updateModeControls(DlgState* s) {
         if (s->src.mon) s->src.region = {0,0,s->src.mon->w(),s->src.mon->h()};
         if (s->tgt.mon) s->tgt.region = {0,0,s->tgt.mon->w(),s->tgt.mon->h()};
         writeSrcFields(s); writeTgtFields(s);
-    }
+    } else updateCursorLockControl(s);
     InvalidateRect(s->src.hwnd, nullptr, FALSE);
     InvalidateRect(s->tgt.hwnd, nullptr, FALSE);
 }
@@ -934,7 +945,7 @@ static void createOptionTooltips(HWND hwnd, DlgState* s, HINSTANCE hi) {
     add(s->hFlipV, L"Flip the mirrored image top to bottom. Fixed-source mode only.");
     add(s->hWindowed, L"Use a movable, resizable mirror window instead of a dedicated mirror display. Cursor confinement and window protection are inactive in this mode. Fixed-source mode only.");
     add(s->hLog, L"Write diagnostic information to mirror.log next to mirror.exe. Useful for troubleshooting; leave off for normal use.");
-    add(s->hLockCursor, L"Keep the actual mouse pointer off the dedicated mirror monitor, including while setup is open. Inactive when paused or floating, and temporarily released during diagnostics.");
+    add(s->hLockCursor, L"Keep the cursor off the target monitor when the mirror covers only part of it. Full-display mirrors lock the cursor automatically. Pausing gives you access to the target.");
     add(s->hMagEnable,L"Enable a local lens on the mirrored image only. The working monitor and actual pointer are unchanged.");
     add(s->hMagMode,L"Toggle with a hotkey, show while holding it, or always show the lens while the pointer is in the captured area.");
     add(s->hMagShape,L"Choose ellipse, rectangle, or rounded rectangle. Equal width and height produce a circle or square.");
@@ -1125,6 +1136,8 @@ static void createControls(HWND hwnd, DlgState* s, HINSTANCE hi, const std::wstr
     s->hWindowed=makeCheck(hwnd,hi,ID_WINDOWED,L"Floating window",dx,oy+40,196,24);
     s->hLog=makeCheck(hwnd,hi,ID_LOG,L"Log to file",dx+210,oy+40,190,24);
     s->hLockCursor=makeCheck(hwnd,hi,ID_LOCK_CURSOR,L"Lock cursor to active screens",dx,oy+72,innerW,24);
+    s->hAutomaticCursorLock=makeLabel(hwnd,hi,L"Cursor lock is automatic",dx,oy+72,innerW,24);
+    ShowWindow(s->hAutomaticCursorLock,SW_HIDE);
     s->hGuardWindows=makeCheck(hwnd,hi,ID_GUARD_WINDOWS,L"Keep windows off mirror monitor",dx,oy+104,innerW,24);
 
     // The pages share the parent and Save/Cancel buttons; switching pages
@@ -1303,6 +1316,7 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp){
             s->page=(int)SendMessageW(s->hTab,TCM_GETCURSEL,0,0);
             for(HWND h:s->mirrorPage) ShowWindow(h,s->page==0?SW_SHOWNA:SW_HIDE);
             for(HWND h:s->magPage) ShowWindow(h,s->page==1?SW_SHOWNA:SW_HIDE);
+            updateCursorLockControl(s);
             InvalidateRect(s->hTab,nullptr,TRUE);
             InvalidateRect(hwnd,nullptr,FALSE); return 0;
         }
@@ -1363,6 +1377,7 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp){
         }
         if (code == BN_CLICKED){
             if (id == ID_LOW_LATENCY || id == ID_WINDOWED) { updateModeControls(s); return 0; }
+            if (id == ID_COVER) { updateCursorLockControl(s); return 0; }
             if (id == ID_REFRESH){ hideIdentify(hwnd, s); refreshMonitors(s); return 0; }
             if (id == ID_IDENTIFY){ showIdentify(hwnd, s); return 0; }
             if (id == ID_QUIT){ s->result = ConfigResult::Quit; s->done = true; DestroyWindow(hwnd); return 0; }

@@ -60,7 +60,7 @@ struct MirrorConfig {
     MagnifierConfig magnifier;
     bool lowLatency = false; // optional newest-frame presentation
     bool guardWindows = true; // keep application windows off the dedicated mirror display
-    bool lockCursor = true; // exclude the mirror monitor when enabled
+    bool lockCursor = true; // optional exclusion for a partial mirror
     bool followMouse = false; // all non-target monitors (exactly two in a three-monitor setup)
     RegionCfg source;
     RegionCfg target;
@@ -82,6 +82,13 @@ struct MirrorConfig {
         return swap ? (double)source.h / source.w : (double)source.w / source.h;
     }
 };
+
+inline bool MirrorOccupiesDisplay(bool followMouse,bool windowed,bool cover,
+                                 const RECT& region,const MonitorInfo* target) {
+    return followMouse || (!windowed && (cover ||
+        (target && region.left==0 && region.top==0 &&
+         region.right==target->w() && region.bottom==target->h())));
+}
 
 // ---- exe-directory helpers -------------------------------------------------
 inline std::wstring ExeDir() {
