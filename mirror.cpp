@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdarg>
+#include <memory>
 
 #include "monitors.h"
 #include "config.h"
@@ -54,6 +55,10 @@ using Microsoft::WRL::ComPtr;
 // Globals / tray
 // ----------------------------------------------------------------------------
 static const wchar_t* kClassName = L"MirrorD3D11Window";
+static const wchar_t* kControllerClass = L"MirrorControllerWindow";
+static const wchar_t* kControllerTitle = L"Mirror controller";
+static const wchar_t* kInstanceMutex = L"Local\\ActiveMonitorMirror.Instance";
+static const wchar_t* kStartupMutex = L"Local\\ActiveMonitorMirror.Startup";
 static const UINT WM_TRAY   = WM_APP + 1;
 static const UINT IDM_TOGGLE = 1001;
 static const UINT IDM_EDIT   = 1002;
@@ -85,6 +90,7 @@ static WindowGuard             g_windowGuard; // lifecycle owned by renderer; wo
 static MirrorConfig            g_cfg;
 static std::vector<MonitorInfo> g_monitors;
 static std::wstring            g_cfgPath;
+static RegionCfg               g_startupSetupDisplay;
 
 // Live setup owns a private configuration snapshot. The renderer never waits
 // for the dialog; the thread handle signals when its result can be consumed.
@@ -93,6 +99,7 @@ struct LiveSetup {
     std::vector<MonitorInfo> monitors;
     std::wstring path, banner;
     bool live=true;
+    const RegionCfg* setupDisplay=nullptr;
     HINSTANCE instance = nullptr;
     ConfigResult result = ConfigResult::Quit;
 };
@@ -102,7 +109,7 @@ static DWORD WINAPI setupWorker(LPVOID arg) {
     auto& job = *static_cast<LiveSetup*>(arg);
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     job.result = RunConfigDialog(job.edited, job.monitors, job.instance,
-                                 job.banner, job.path, job.live);
+                                 job.banner, job.path, job.live, job.setupDisplay);
     if (SUCCEEDED(hr)) CoUninitialize();
     wakeRenderer();
     return 0;
@@ -1108,12 +1115,14 @@ static bool buildPipeline(Mirror& m, const MirrorConfig& requested, std::wstring
     g_resize=0;
     return true;
 }
-static void launchSetup(const std::wstring& banner=L"") {
+static void launchSetup(const std::wstring& banner=L"",const RegionCfg* setupDisplay=nullptr) {
     if (g_setupThread) return;
-    stopMouseLock();
     g_liveSetup.edited=g_cfg; g_liveSetup.monitors=EnumMonitors(); g_liveSetup.path=g_cfgPath;
     g_liveSetup.instance=g_hInst; g_liveSetup.result=ConfigResult::Quit;
-    g_liveSetup.banner=banner; g_liveSetup.live= !banner.empty() ? false : true;
+    g_liveSetup.banner=banner;
+    g_liveSetup.live=banner.empty() ||
+        (setupDisplay && (!g_cfg.target.device.empty() || !g_cfg.target.hwid.empty()));
+    g_liveSetup.setupDisplay=setupDisplay;
     g_setupThread=CreateThread(nullptr,0,setupWorker,&g_liveSetup,0,nullptr);
     if (!g_setupThread) notice(L"Could not open settings.");
 }
@@ -1124,8 +1133,17 @@ static DWORD WINAPI renderWorker(LPVOID) {
     bool appliedEnabled=false;
     openLog(g_cfg.log);
     std::wstring err;
-    if (configured) ready=buildPipeline(m,g_cfg,err);
-    if (!ready) { firstPrompt=true; launchSetup(configured ? err : L"No configuration found. Choose your source and target."); }
+    const wchar_t* missingConfig=L"No configuration found. Choose your source and target.";
+    bool replacementSetup=!g_startupSetupDisplay.device.empty() || !g_startupSetupDisplay.hwid.empty();
+    auto showReplacementSetup=[&](const std::wstring& banner) {
+        launchSetup(banner,&g_startupSetupDisplay);
+        if (!g_setupThread) replacementSetup=false;
+    };
+    if (replacementSetup) showReplacementSetup(configured?L"":missingConfig);
+    else {
+        if (configured) ready=buildPipeline(m,g_cfg,err);
+        if (!ready) { firstPrompt=true; launchSetup(configured?err:missingConfig); }
+    }
     ULONGLONG retryAt=GetTickCount64()+1000, reportAt=GetTickCount64()+5000;
     LARGE_INTEGER freq{}, last{}; QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&last);
     bool fineTimer=false, lockWarned=false, guardWarned=false;
@@ -1149,6 +1167,7 @@ static DWORD WINAPI renderWorker(LPVOID) {
                 if (ok && !SaveConfig(candidate,g_cfgPath)) { ok=false; reason=L"Could not save configuration; previous settings retained."; }
                 if (ok) {
                     g_cfg=candidate; configured=true; ready=true; firstPrompt=false;
+                    if (replacementSetup) { replacementSetup=false; g_enabled=true; }
                     m.applyOptions(g_cfg); openLog(g_cfg.log); stopMouseLock();
                     guardWarned=false;
                     appliedEnabled=ready && g_enabled; showMirror(appliedEnabled); lockWarned=false;
@@ -1162,9 +1181,11 @@ static DWORD WINAPI renderWorker(LPVOID) {
                         if (!ready) showMirror(false);
                     }
                     notice(reason); logf("configuration rejected: %ls",reason.c_str());
-                    if (!configured) launchSetup(reason);
+                    if (replacementSetup) showReplacementSetup(reason);
+                    else if (!configured) launchSetup(reason);
                 }
             } else if (firstPrompt && !configured) { g_running=false; break; }
+            else replacementSetup=false;
             firstPrompt=!configured;
         }
         bool displayChanged=g_reconfigure.exchange(false);
@@ -1228,7 +1249,7 @@ static DWORD WINAPI renderWorker(LPVOID) {
             if (timerWanted) { fineTimer=timeBeginPeriod(1)==TIMERR_NOERROR; }
             else { timeEndPeriod(1); fineTimer=false; }
         }
-        if (active && !g_setupThread && !g_diagnosticsOpen && g_cfg.lockCursor && (g_cfg.followMouse || !g_cfg.windowed)) {
+        if (active && !g_diagnosticsOpen && g_cfg.lockCursor && (g_cfg.followMouse || !g_cfg.windowed)) {
             if (!startMouseLock() && !lockWarned) { notice(L"Cursor confinement is unavailable; mirroring continues."); lockWarned=true; }
         } else stopMouseLock();
         unsigned long size=g_resize.exchange(0);
@@ -1284,30 +1305,115 @@ static DWORD WINAPI renderWorker(LPVOID) {
     return 0;
 }
 
+using StartupHandle = std::unique_ptr<void,decltype(&CloseHandle)>;
+
+static bool stopPreviousInstance(HWND window,UINT message,WPARAM key,ULONGLONG deadline) {
+    DWORD pid=0;
+    if (!GetWindowThreadProcessId(window,&pid)) return true;
+    StartupHandle process(OpenProcess(SYNCHRONIZE,FALSE,pid),CloseHandle);
+    if (!process) return GetLastError()==ERROR_INVALID_PARAMETER;
+    DWORD currentPid=0;
+    GetWindowThreadProcessId(window,&currentPid);
+    if (currentPid!=pid) return true;
+
+    if (!PostMessageW(window,message,key,0)) return GetLastError()==ERROR_INVALID_WINDOW_HANDLE;
+    ULONGLONG now=GetTickCount64();
+    DWORD remaining=now<deadline?static_cast<DWORD>(deadline-now):0;
+    return WaitForSingleObject(process.get(),remaining)==WAIT_OBJECT_0;
+}
+
+static bool chooseReplacementSetupDisplay(bool& cancelled,ULONGLONG& deadline) {
+    if (!g_startupSetupDisplay.device.empty() || !g_startupSetupDisplay.hwid.empty()) return true;
+    auto monitors=EnumMonitors();
+    MirrorConfig saved;
+    int selected=-1,promptDisplay=-1;
+    if (LoadConfig(saved,g_cfgPath)) {
+        selected=ResolveMonitor(monitors,saved.target);
+        if (!saved.followMouse && !saved.windowed) promptDisplay=ResolveMonitor(monitors,saved.source);
+    }
+    int display=ChooseSetupDisplay(monitors,selected,promptDisplay);
+    if (display<0) {
+        cancelled=true;
+        return false;
+    }
+    g_startupSetupDisplay.device=monitors[display].device;
+    g_startupSetupDisplay.hwid=monitors[display].hwid;
+    deadline=GetTickCount64()+15000;
+    return true;
+}
+
+static HANDLE claimInstance(bool& cancelled) {
+    ULONGLONG deadline=GetTickCount64()+15000;
+    while (GetTickCount64()<deadline) {
+        HANDLE handle=CreateMutexW(nullptr,FALSE,kInstanceMutex);
+        if (!handle) return nullptr;
+        if (GetLastError()!=ERROR_ALREADY_EXISTS) {
+            StartupHandle instance(handle,CloseHandle);
+            // Native builds before the tray controller had no mutex and handled
+            // Escape on the mirror window as their normal quit command.
+            while (GetTickCount64()<deadline) {
+                if (HWND legacy=FindWindowW(kClassName,L"Mirror")) {
+                    if (!chooseReplacementSetupDisplay(cancelled,deadline)) return nullptr;
+                    if (!stopPreviousInstance(legacy,WM_KEYDOWN,VK_ESCAPE,deadline)) return nullptr;
+                } else if (HWND setup=FindWindowW(L"MirrorCfgDialog",L"Mirror - Setup")) {
+                    if (!chooseReplacementSetupDisplay(cancelled,deadline)) return nullptr;
+                    if (!stopPreviousInstance(setup,WM_CLOSE,0,deadline)) return nullptr;
+                } else return instance.release();
+            }
+            return nullptr;
+        }
+        CloseHandle(handle);
+        if (!chooseReplacementSetupDisplay(cancelled,deadline)) return nullptr;
+        // WM_CLOSE on the controller follows the same cleanup path as tray Quit.
+        if (HWND controller=FindWindowW(kControllerClass,kControllerTitle)) {
+            if (!stopPreviousInstance(controller,WM_CLOSE,0,deadline)) return nullptr;
+        } else Sleep(25); // The older copy may still be starting or shutting down.
+    }
+    return nullptr;
+}
+
 int WINAPI wWinMain(HINSTANCE hInst,HINSTANCE,PWSTR,int) {
     g_hInst=hInst;
     typedef BOOL (WINAPI* SetCtx)(HANDLE);
     if (auto p=(SetCtx)GetProcAddress(GetModuleHandleW(L"user32"),"SetProcessDpiAwarenessContext")) p((HANDLE)-4);
-    HANDLE singleton=CreateMutexW(nullptr,FALSE,L"Local\\ActiveMonitorMirror.Instance");
-    if (!singleton || GetLastError()==ERROR_ALREADY_EXISTS) { if (singleton) CloseHandle(singleton); return 0; }
+    // Serialize replacements until the new controller can receive requests.
+    StartupHandle startup(CreateMutexW(nullptr,FALSE,kStartupMutex),CloseHandle);
+    DWORD lock=startup?WaitForSingleObject(startup.get(),20000):WAIT_FAILED;
+    if (lock!=WAIT_OBJECT_0 && lock!=WAIT_ABANDONED) {
+        MessageBoxW(nullptr,L"Another copy may be starting. Try launching Active Monitor Mirror again.",
+                    L"Active Monitor Mirror",MB_OK|MB_ICONWARNING);
+        return 1;
+    }
     g_cfgPath=DefaultConfigPath();
+    bool cancelled=false;
+    StartupHandle singleton(claimInstance(cancelled),CloseHandle);
+    if (!singleton) {
+        ReleaseMutex(startup.get());
+        if (cancelled) return 0;
+        MessageBoxW(nullptr,L"Could not close the running copy. Quit it from the tray, then launch this copy again.",
+                    L"Active Monitor Mirror",MB_OK|MB_ICONWARNING);
+        return 1;
+    }
+    if (!g_startupSetupDisplay.device.empty() || !g_startupSetupDisplay.hwid.empty()) g_enabled=false;
     WNDCLASSW wc{}; wc.lpfnWndProc=WndProc; wc.hInstance=hInst; wc.lpszClassName=kClassName;
     wc.hCursor=LoadCursorW(nullptr,IDC_ARROW); wc.hIcon=LoadIconW(hInst,MAKEINTRESOURCEW(1));
     if (!RegisterClassW(&wc)) return 1;
-    wc.lpfnWndProc=ControllerProc; wc.lpszClassName=L"MirrorControllerWindow";
+    wc.lpfnWndProc=ControllerProc; wc.lpszClassName=kControllerClass;
     if (!RegisterClassW(&wc)) return 1;
-    g_controller=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"Mirror controller",WS_POPUP,0,0,0,0,nullptr,nullptr,hInst,nullptr);
+    g_controller=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,kControllerTitle,WS_POPUP,0,0,0,0,nullptr,nullptr,hInst,nullptr);
     if (!g_controller) return 1;
     g_wake=CreateEventW(nullptr,FALSE,FALSE,nullptr);
     if (!g_wake) { DestroyWindow(g_controller); return 1; }
     addTray(g_controller); g_trayAdded=true; updateTray(false);
     HANDLE worker=CreateThread(nullptr,0,renderWorker,nullptr,0,nullptr);
     if (!worker) { removeTray(); CloseHandle(g_wake); DestroyWindow(g_controller); return 1; }
+    ReleaseMutex(startup.get());
+    startup.reset();
     MSG msg{};
     while (GetMessageW(&msg,nullptr,0,0)>0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
     // Worker posts WM_RENDER_DONE only after releasing D3D and windows.
     WaitForSingleObject(worker,INFINITE); CloseHandle(worker);
-    removeTray(); DestroyWindow(g_controller); CloseHandle(g_wake); CloseHandle(singleton);
+    removeTray(); DestroyWindow(g_controller); CloseHandle(g_wake);
     ExitProcess(0); // no static teardown while an outstanding setup dialog may exist
     return 0;
 }

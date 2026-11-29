@@ -934,7 +934,7 @@ static void createOptionTooltips(HWND hwnd, DlgState* s, HINSTANCE hi) {
     add(s->hFlipV, L"Flip the mirrored image top to bottom. Fixed-source mode only.");
     add(s->hWindowed, L"Use a movable, resizable mirror window instead of a dedicated mirror display. Cursor confinement and window protection are inactive in this mode. Fixed-source mode only.");
     add(s->hLog, L"Write diagnostic information to mirror.log next to mirror.exe. Useful for troubleshooting; leave off for normal use.");
-    add(s->hLockCursor, L"Keep the actual mouse pointer off the dedicated mirror monitor. Temporarily releases confinement during setup and diagnostics; inactive when paused or floating.");
+    add(s->hLockCursor, L"Keep the actual mouse pointer off the dedicated mirror monitor, including while setup is open. Inactive when paused or floating, and temporarily released during diagnostics.");
     add(s->hMagEnable,L"Enable a local lens on the mirrored image only. The working monitor and actual pointer are unchanged.");
     add(s->hMagMode,L"Toggle with a hotkey, show while holding it, or always show the lens while the pointer is in the captured area.");
     add(s->hMagShape,L"Choose ellipse, rectangle, or rounded rectangle. Equal width and height produce a circle or square.");
@@ -1421,11 +1421,81 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp){
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+struct DisplayPicker {
+    const std::vector<MonitorInfo>& monitors;
+    int selected;
+    int promptDisplay;
+};
+
+static INT_PTR CALLBACK DisplayPickerProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
+    if (message==WM_INITDIALOG) {
+        const auto& picker=*reinterpret_cast<const DisplayPicker*>(lp);
+        SetWindowTextW(hwnd,L"Choose the Setup display");
+        RECT client{}, window{};
+        GetClientRect(hwnd,&client);
+        GetWindowRect(hwnd,&window);
+        auto control=[&](const wchar_t* type,const wchar_t* text,DWORD style,int x,int y,int width,int height,int id) {
+            HWND child=CreateWindowExW(0,type,text,WS_CHILD|WS_VISIBLE|style,x,y,width,height,
+                hwnd,reinterpret_cast<HMENU>(INT_PTR(id)),GetModuleHandleW(nullptr),nullptr);
+            SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),TRUE);
+            return child;
+        };
+        control(L"STATIC",L"Choose where Setup should open after the running copy closes.",
+            0,14,14,client.right-28,36,0);
+        HWND displays=control(L"COMBOBOX",L"",WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,
+            14,53,client.right-28,180,100);
+        for (const auto& monitor:picker.monitors)
+            SendMessageW(displays,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(monitor.label().c_str()));
+        SendMessageW(displays,CB_SETCURSEL,picker.selected>=0?picker.selected:0,0);
+        control(L"BUTTON",L"Continue",WS_TABSTOP|BS_DEFPUSHBUTTON,client.right-184,client.bottom-44,78,28,IDOK);
+        control(L"BUTTON",L"Cancel",WS_TABSTOP,client.right-94,client.bottom-44,78,28,IDCANCEL);
+        SendMessageW(hwnd,DM_SETDEFID,IDOK,0);
+        POINT anchor{};
+        GetCursorPos(&anchor);
+        if (picker.promptDisplay>=0) {
+            const auto& monitor=picker.monitors[picker.promptDisplay];
+            anchor={monitor.rect.left+monitor.w()/2,monitor.rect.top+monitor.h()/2};
+        }
+        MONITORINFO info{};
+        info.cbSize=sizeof(info);
+        if (GetMonitorInfoW(MonitorFromPoint(anchor,MONITOR_DEFAULTTONEAREST),&info)) {
+            int x=info.rcWork.left+std::max(0L,(info.rcWork.right-info.rcWork.left-window.right+window.left)/2);
+            int y=info.rcWork.top+std::max(0L,(info.rcWork.bottom-info.rcWork.top-window.bottom+window.top)/2);
+            SetWindowPos(hwnd,HWND_TOPMOST,x,y,0,0,SWP_NOSIZE);
+        }
+        SetFocus(displays);
+        return FALSE;
+    }
+    if (message==WM_COMMAND && LOWORD(wp)==IDOK) {
+        auto selected=SendDlgItemMessageW(hwnd,100,CB_GETCURSEL,0,0);
+        if (selected!=CB_ERR) EndDialog(hwnd,selected+1);
+        return TRUE;
+    }
+    if (message==WM_CLOSE || (message==WM_COMMAND && LOWORD(wp)==IDCANCEL)) {
+        EndDialog(hwnd,0);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+int ChooseSetupDisplay(const std::vector<MonitorInfo>& mons,int selected,int promptDisplay) {
+    if (mons.empty()) return -1;
+    struct alignas(DWORD) Template { DLGTEMPLATE dialog; WORD menu,windowClass,title; };
+    Template dialog{};
+    dialog.dialog.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|DS_MODALFRAME|DS_CENTER;
+    dialog.dialog.cx=298;
+    dialog.dialog.cy=93;
+    DisplayPicker picker{mons,selected,promptDisplay};
+    INT_PTR result=DialogBoxIndirectParamW(GetModuleHandleW(nullptr),&dialog.dialog,nullptr,DisplayPickerProc,
+                                          reinterpret_cast<LPARAM>(&picker));
+    return result>0 && static_cast<size_t>(result)<=mons.size()?static_cast<int>(result-1):-1;
+}
+
 ConfigResult RunConfigDialog(MirrorConfig& cfg,
                              const std::vector<MonitorInfo>& mons,
                              HINSTANCE hInst,
                              const std::wstring& banner,
-                             const std::wstring& defaultPath, bool live){
+                             const std::wstring& defaultPath, bool live,const RegionCfg* setupDisplay){
     {
         INITCOMMONCONTROLSEX icc = { sizeof(icc), ICC_STANDARD_CLASSES | ICC_WIN95_CLASSES | ICC_TAB_CLASSES | ICC_HOTKEY_CLASS | ICC_BAR_CLASSES };
         InitCommonControlsEx(&icc);   // opt into themed (modern) common controls
@@ -1474,10 +1544,15 @@ ConfigResult RunConfigDialog(MirrorConfig& cfg,
     RECT wr = { 0, 0, clientW, clientH };
     AdjustWindowRectEx(&wr, WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU, FALSE, WS_EX_APPWINDOW);
     int W = wr.right - wr.left, H = wr.bottom - wr.top;
-    // Place setup on a non-target display, so a topmost mirror cannot hide it.
+    // Regular Setup avoids the running mirror. A replacement starts paused,
+    // so Setup can use the display chosen before the handoff.
     POINT point{}; GetCursorPos(&point);
+    int chosen=setupDisplay?ResolveMonitor(mons,*setupDisplay):-1;
     int ti=ResolveMonitor(mons,cfg.target);
-    if (ti>=0 && PtInRect(&mons[ti].rect,point)) {
+    if (chosen>=0) {
+        const auto& monitor=mons[chosen];
+        point={monitor.rect.left+monitor.w()/2,monitor.rect.top+monitor.h()/2};
+    } else if (ti>=0 && PtInRect(&mons[ti].rect,point)) {
         for (int i=0;i<(int)mons.size();++i) if (i!=ti) {
             point={mons[i].rect.left+mons[i].w()/2,mons[i].rect.top+mons[i].h()/2}; break;
         }
@@ -1494,7 +1569,7 @@ ConfigResult RunConfigDialog(MirrorConfig& cfg,
 
     createControls(hwnd, &st, hInst, banner);
     if (live) {
-        SetWindowTextW(GetDlgItem(hwnd, ID_SAVE), L"Save && Apply");
+        if (!setupDisplay) SetWindowTextW(GetDlgItem(hwnd, ID_SAVE), L"Save && Apply");
         SetWindowTextW(GetDlgItem(hwnd, ID_QUIT), L"Cancel");
     }
     // seed from the incoming cfg (may be blank on first launch)
@@ -1503,6 +1578,10 @@ ConfigResult RunConfigDialog(MirrorConfig& cfg,
 
     ShowWindow(hwnd, SW_SHOW);
     SetForegroundWindow(hwnd);
+    if (chosen>=0) {
+        POINT cursor{};
+        if (GetCursorPos(&cursor) && !PtInRect(&mons[chosen].rect,cursor)) SetCursorPos(point.x,point.y);
+    }
 
     MSG msg;
     while (!st.done && GetMessageW(&msg, nullptr, 0, 0) > 0){
