@@ -4,101 +4,58 @@
 
 <h1 align="center">Active Monitor Mirror</h1>
 
-<p align="center">
-  A low-latency Windows monitor mirroring tool with automatic source switching,
-  target-monitor guardrails, and a cursor-following magnifier.
-</p>
+Mirror a monitor or desktop region to another display or a floating window. Active Monitor Mirror uses Direct3D 11 and DXGI Desktop Duplication for GPU capture and scaling. The Borderless Gaming tab lets you manage application windows and favorites independently of mirroring.
 
-> **Windows 10 / 11 only** (64-bit). Use extended displays for a dedicated mirror monitor.
+**Requirements** · 64-bit Windows 10 or 11 with .NET Framework 4.8 for Borderless Gaming. Use extended displays for a dedicated mirror monitor.
 
----
+![Mirror Setup showing the Mirroring, Magnifier, and Borderless Gaming tabs](setup-window-preview.png)
 
-## What it's for
+## Mirroring
 
-Active Monitor Mirror is a continuation of [Monitor Mirror by finaea](https://github.com/finaea/monitor-mirror).
+Choose a fixed source and draw or enter the region to mirror. Use **Follow Mouse** to mirror whichever source display contains the pointer. The target preview lets you position and size the image. **Identify monitors** shows which physical displays correspond to the Setup list.
 
-It mirrors a desktop region or an entire monitor onto another display or a floating window using Direct3D 11 and DXGI Desktop Duplication. It can also automatically switch the mirrored source based on the mouse position, which makes it useful for a dedicated preview or mirror monitor that follows the active screen.
+| Control | Behavior |
+| --- | --- |
+| **Black background** | Fill the rest of the target display with black in fixed-source mode. |
+| **Lock cursor to active screens** | Follow Mouse and full-display mirrors lock automatically. The checkbox is editable for a fixed source with a partial target and Black background off. Floating mode leaves the cursor free. Pause mirroring to access the target desktop. |
+| **Keep windows off mirror monitor** | Move ordinary application windows away from the dedicated mirror display while mirroring. |
+| **Floating window** | Show the mirror in a movable, resizable window. |
+| **Show cursor** | Draw the pointer on the mirrored output. |
+| **Rotation / Flip X / Flip Y** | Adjust the image orientation in fixed-source mode. |
+| **FPS limit / V-Sync / Low latency** | Tune presentation. An FPS limit of **0** is uncapped. |
+| **Log to file** | Write diagnostics to **mirror.log**. |
 
-## The setup window
+The tray lets you pause or resume mirroring, open Setup on the pointer's display, and view performance diagnostics. When the pointer is on the active mirror's dedicated target, Setup opens on a source display. Launching a replacement copy prompts for the Setup display before closing the running copy, then starts with mirroring paused. Choose **Save & Start** or resume from the tray.
 
-![Setup window](setup-window-preview.png)
+## Magnifier
 
-## Key features
+The **Magnifier** tab adds a cursor-following lens to the mirrored output. Choose always-on, toggle, or hold activation. The default hotkey is **Alt+Shift+M**.
 
-- ⚡ **Native GPU mirroring** — Direct3D 11 and DXGI Desktop Duplication with GPU scaling and no video encoding.
-- 🖥️ **Fixed source or Follow Mouse** — mirror a selected monitor region, or automatically mirror whichever non-target display contains the cursor.
-- 🔍 **Magnifier tab** — magnify a configurable area around the cursor on the mirrored output, using the original source texture for better readability after downscaling.
-- 🪟 **Floating window mode** — mirror into a movable, resizable window instead of a dedicated output display.
-- 🧷 **Target monitor guardrails** — optionally keep the cursor and normal application windows off the mirror monitor while mirroring is active.
-- 🎚️ **Display controls** — FPS limit, V-Sync, low latency mode, cursor visibility, rotation, Flip X / Flip Y, and black background.
-- 🪪 **Monitor identification** — identify monitors from the setup window and save selections using hardware identifiers where available.
-- 🌗 **Windows theme-aware UI** — setup window follows the active Windows light/dark theme and accent color.
-- 📌 **Tray operation** — pause/resume, open or move Setup to the pointer's display, and view performance diagnostics. A replacement launch asks where to open Setup before closing the running copy. Mirroring stays paused until **Save & Start** or until enabled from the tray.
+Adjust the shape, dimensions, and zoom (125%–800%), plus border color, thickness, and edge blur. **Sharp pixels** uses nearest-neighbor sampling.
 
----
+## Borderless Gaming
+
+The **Borderless Gaming** tab embeds the 9.6.0 WinForms application with its application and favorite lists, context menus, Options, and Tools. Changes take effect as you make them.
+
+- Right-click an application to make it borderless, choose a display, or add it to Favorites.
+- Right-click a favorite to choose its display and adjust its window behavior. Display menus use the same monitor names as Mirroring Setup.
+- Use the **Borderless Gaming** submenu in the Mirror tray to open the tab, apply or restore borderless windows, pause automatic favorites, or access Options and Tools. Favorites continue processing when Setup closes.
+
+## Settings
+
+- **mirror.cfg** stores mirroring and magnifier settings beside **mirror.exe**. Use **Import** or **Export** in Setup to load or save them.
+- **borderless.cfg** stores Borderless Gaming favorites and preferences beside **mirror.exe**. If the file is missing, Mirror copies the previous Borderless configuration from Roaming AppData when available.
 
 ## Build
 
-Build the native host with MinGW-w64 C++17, such as **MSYS2 UCRT64**. Building the embedded Borderless Gaming 9.6.0 application also requires Visual Studio MSBuild with the .NET Framework 4.8 targeting pack. The first build restores protobuf-net from NuGet for Borderless Gaming settings.
-
-Install the compiler and resource tools in the MSYS2 UCRT64 terminal:
+Install MSYS2 UCRT64 and Visual Studio MSBuild with the .NET Framework 4.8 targeting pack. In the MSYS2 UCRT64 terminal, install the C++17 compiler and resource tools.
 
 ```sh
 pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils
 ```
 
-Add `C:\msys64\ucrt64\bin` to `PATH`, open a Windows command prompt in the repository folder, and run:
+Add `C:\msys64\ucrt64\bin` to `PATH`, then run `build.bat` from a Windows command prompt in the repository folder. The build restores protobuf-net from NuGet for Borderless Gaming settings and produces a single `mirror.exe` with the WinForms worker embedded. Mirror extracts the worker to a temporary directory at launch.
 
-```bat
-build.bat
-```
+## Credits and licenses
 
-This produces `mirror.exe`. The first launch opens the setup window.
-
-## Borderless Gaming
-
-Open the **Borderless Gaming** tab in Setup or use the Mirror tray menu. This tab hosts the original 9.6.0 WinForms application, including its process and favorite lists, context menus, Options and Tools. Changes take effect within Borderless Gaming immediately. Its display menus use the same monitor names as Mirror Setup and let you choose the destination independently.
-
-Mirror ships as one executable. It unpacks its embedded .NET Framework 4.8 worker into a private temporary directory at launch. Borderless Gaming stores its favorites and preferences beside the executable in `borderless.cfg`. On first launch it copies an existing Borderless configuration from the previous Roaming AppData location. Closing Setup keeps favorites processing in the Mirror tray. The embedded component and its source are provided under the license in [vendor/borderless-gaming/LICENSE](vendor/borderless-gaming/LICENSE).
-
-## Mirroring options
-
-| Option | Description |
-|---|---|
-| **FPS** | Fixed-source frame-rate limit. `0` means uncapped. |
-| **V-Sync** | Synchronize presentation with the target monitor refresh rate. Off by default. |
-| **Low latency** | Prefer the newest frame and skip unchanged-frame presentation work. Off by default. |
-| **Show cursor** | Draw the mouse pointer on the mirrored output. |
-| **Black background** | Fill unused parts of the target region with black in fixed-source mode. |
-| **Rotation / Flip X / Flip Y** | Control mirrored image orientation in fixed-source mode. |
-| **Lock cursor to active screens** | Automatic for full-display mirrors and optional for partial mirrors. The lock leaves room for the visible cursor image. Setup enables the checkbox for partial mirrors. Pause to use the target desktop. Floating mirrors leave the cursor unrestricted. |
-| **Keep windows off mirror monitor** | Relocate ordinary application windows away from the mirror monitor. |
-| **Floating window** | Show the mirror in a separate window instead of on a dedicated target monitor. |
-| **Log to file** | Write diagnostic output to `mirror.log`. |
-
-## Magnifier
-
-The Magnifier tab adds a configurable lens on the mirrored output only.
-
-- **Activation modes:** always on, toggle hotkey, or hold hotkey.
-- **Default shortcut:** `Alt+Shift+M`.
-- **Shapes:** ellipse, rectangle, or rounded rectangle.
-- **Size controls:** independent lens width and height.
-- **Magnification:** 125% to 800%.
-- **Border:** adjustable thickness and RGB color picker.
-- **Edge blur:** feather the lens edge from 0 to 64 pixels.
-- **Sampling:** optional sharp-pixel mode for nearest-neighbor magnification.
-
-## Configuration
-
-Settings are stored in `mirror.cfg` beside the executable. Use **Import** and **Export** in the setup window to load or save configurations.
-
-If setup is opened while mirroring is active, the stream continues until new settings are applied.
-
-## Project layout
-
-This repository contains the native C++ version only. Older Python-based files and other no-longer-used project files are intentionally omitted.
-
-## License
-
-[MIT](LICENSE). Original project by [finaea](https://github.com/finaea/monitor-mirror).
+Active Monitor Mirror continues [Monitor Mirror by finaea](https://github.com/finaea/monitor-mirror) under the [MIT License](LICENSE). The embedded Borderless Gaming source is covered by its [GPLv2 license](vendor/borderless-gaming/LICENSE).
