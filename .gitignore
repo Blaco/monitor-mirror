@@ -14,3 +14,8 @@ mirror.log
 *.swp
 .DS_Store
 Thumbs.db
+
+# Embedded WinForms build products
+vendor/**/bin/
+vendor/**/obj/
+borderless.pack

@@ -1,3 +1,4 @@
+#include "borderless_host.h"
 // ===========================================================================
 // mirror.cpp - Ultra-low-latency monitor mirror (Windows, D3D11 / DXGI)
 //
@@ -891,6 +892,7 @@ static void showMenu(HWND hwnd) {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING | (g_enabled ? MF_CHECKED : 0), IDM_TOGGLE, L"Enabled");
     AppendMenuW(menu, MF_STRING, IDM_EDIT, L"Edit setup...");
+    BorderlessHost::AddTrayMenu(menu);
     AppendMenuW(menu, MF_STRING, IDM_DIAGNOSTICS, L"Performance diagnostics...");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, IDM_QUIT, L"Quit");
@@ -958,9 +960,6 @@ struct CursorReachCache {
     HCURSOR shape=nullptr;
     CursorReach reach{};
     CursorReach read() {
-        // Right Shift allows the hotspot to reach the full source edge.
-        // The target itself is still excluded.
-        if (GetAsyncKeyState(VK_RSHIFT)&0x8000) return {};
         CURSORINFO info{};
         info.cbSize=sizeof(info);
         if (GetCursorInfo(&info) && info.hCursor) {
@@ -1102,6 +1101,16 @@ static LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
     static UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     if (msg == taskbarCreated) { if (g_trayAdded) Shell_NotifyIconW(NIM_ADD,&g_nid); return 0; }
     switch (msg) {
+    case WM_TIMER: BorderlessHost::Poll(); return 0;
+    case BorderlessHost::TrayTipMessage: {
+        NOTIFYICONDATAW tip=g_nid;
+        tip.uFlags=NIF_INFO;
+        wcscpy(tip.szInfoTitle,L"Borderless Gaming");
+        wcscpy(tip.szInfo,L"Borderless Gaming is running in the Mirror tray.");
+        Shell_NotifyIconW(NIM_MODIFY,&tip);
+        return 0;
+    }
+    case BorderlessHost::RetryMessage: BorderlessHost::Retry(); return 0;
     case WM_MAG_HOTKEY_CONFIG:
         UnregisterHotKey(hwnd,ID_MAG_HOTKEY);
         g_lensToggled=false;
@@ -1115,7 +1124,9 @@ static LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         return 0;
     case WM_COMMAND:
         if (LOWORD(wp)==IDM_TOGGLE) setEnabled(!g_enabled);
-        else if (LOWORD(wp)==IDM_EDIT) {
+        else if (BorderlessHost::TrayCommand(LOWORD(wp))) return 0;
+        else if (LOWORD(wp)==IDM_EDIT || LOWORD(wp)==BorderlessHost::OpenTab) {
+            if (LOWORD(wp)==BorderlessHost::OpenTab) RequestBorderlessTab();
             POINT point{};
             g_setupRequest=GetCursorPos(&point)?MonitorFromPoint(point,MONITOR_DEFAULTTONEAREST):
                 MonitorFromWindow(hwnd,MONITOR_DEFAULTTOPRIMARY);
@@ -1489,7 +1500,7 @@ static HANDLE claimInstance(bool& cancelled) {
     return nullptr;
 }
 
-int WINAPI wWinMain(HINSTANCE hInst,HINSTANCE,PWSTR,int) {
+int WINAPI wWinMain(HINSTANCE hInst,HINSTANCE,PWSTR args,int) {
     g_hInst=hInst;
     typedef BOOL (WINAPI* SetCtx)(HANDLE);
     if (auto p=(SetCtx)GetProcAddress(GetModuleHandleW(L"user32"),"SetProcessDpiAwarenessContext")) p((HANDLE)-4);
@@ -1522,6 +1533,8 @@ int WINAPI wWinMain(HINSTANCE hInst,HINSTANCE,PWSTR,int) {
     g_wake=CreateEventW(nullptr,FALSE,FALSE,nullptr);
     if (!g_wake) { DestroyWindow(g_controller); return 1; }
     addTray(g_controller); g_trayAdded=true; updateTray(false);
+    BorderlessHost::Start(g_controller,args && wcscmp(args,L"--borderless-startup")==0);
+    SetTimer(g_controller,1,1000,nullptr);
     HANDLE worker=CreateThread(nullptr,0,renderWorker,nullptr,0,nullptr);
     if (!worker) { removeTray(); CloseHandle(g_wake); DestroyWindow(g_controller); return 1; }
     ReleaseMutex(startup.get());
@@ -1530,6 +1543,7 @@ int WINAPI wWinMain(HINSTANCE hInst,HINSTANCE,PWSTR,int) {
     while (GetMessageW(&msg,nullptr,0,0)>0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
     // Worker posts WM_RENDER_DONE only after releasing D3D and windows.
     WaitForSingleObject(worker,INFINITE); CloseHandle(worker);
+    BorderlessHost::Stop();
     removeTray(); DestroyWindow(g_controller); CloseHandle(g_wake);
     ExitProcess(0); // no static teardown while an outstanding setup dialog may exist
     return 0;

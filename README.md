@@ -39,7 +39,7 @@ It mirrors a desktop region or an entire monitor onto another display or a float
 
 ## Build
 
-Build with a MinGW-w64 C++17 toolchain, such as **MSYS2 UCRT64**.
+Build the native host with MinGW-w64 C++17, such as **MSYS2 UCRT64**. Building the embedded Borderless Gaming 9.6.0 application also requires Visual Studio MSBuild with the .NET Framework 4.8 targeting pack. The first build restores its NuGet dependencies.
 
 Install the compiler and resource tools in the MSYS2 UCRT64 terminal:
 
@@ -55,6 +55,12 @@ build.bat
 
 This produces `mirror.exe`. The first launch opens the setup window.
 
+## Borderless Gaming
+
+Open the **Borderless Gaming** tab in Setup or use the Mirror tray menu. This tab hosts the original 9.6.0 WinForms application, including its process and favorite lists, context menus, Options, Tools, and language selection. Changes take effect within Borderless Gaming immediately. Its monitor menu enumerates Windows displays independently of the mirror configuration.
+
+Mirror ships as one executable. It unpacks its embedded .NET Framework 4.8 worker into a private temporary directory at launch. Borderless Gaming stores its favorites and preferences in the upstream format under `%APPDATA%\Active Monitor Mirror\Borderless Gaming`. Its **Close to tray** preference controls whether processing continues when closing Setup from this tab. Switching tabs keeps processing active. The embedded component and its source are provided under the license in [vendor/borderless-gaming/LICENSE](vendor/borderless-gaming/LICENSE).
+
 ## Mirroring options
 
 | Option | Description |
@@ -65,7 +71,7 @@ This produces `mirror.exe`. The first launch opens the setup window.
 | **Show cursor** | Draw the mouse pointer on the mirrored output. |
 | **Black background** | Fill unused parts of the target region with black in fixed-source mode. |
 | **Rotation / Flip X / Flip Y** | Control mirrored image orientation in fixed-source mode. |
-| **Lock cursor to active screens** | Automatic for full-display mirrors and optional for partial mirrors. The lock leaves room for the visible cursor image. Hold **Right Shift** to reach the last source pixel. Pause to use the target desktop. Floating mirrors leave the cursor unrestricted. |
+| **Lock cursor to active screens** | Automatic for full-display mirrors and optional for partial mirrors. The lock leaves room for the visible cursor image. Setup enables the checkbox for partial mirrors. Pause to use the target desktop. Floating mirrors leave the cursor unrestricted. |
 | **Keep windows off mirror monitor** | Relocate ordinary application windows away from the mirror monitor. |
 | **Floating window** | Show the mirror in a separate window instead of on a dedicated target monitor. |
 | **Log to file** | Write diagnostic output to `mirror.log`. |

@@ -1,3 +1,5 @@
 #include <winuser.h>
 1 ICON "mirror.ico"
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
+
+301 RCDATA "borderless.pack"

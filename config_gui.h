@@ -32,3 +32,5 @@ ConfigResult RunConfigDialog(MirrorConfig& cfg,
                              const RegionCfg* setupDisplay = nullptr);
 int ChooseSetupDisplay(const std::vector<MonitorInfo>& mons,int selected,int promptDisplay);
 void RequestSetupDisplay(HMONITOR monitor);
+
+void RequestBorderlessTab();
