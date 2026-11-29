@@ -6,6 +6,8 @@
 
 # Local runtime/config files
 mirror.cfg
+borderless.cfg
+/Logs/
 mirror.log
 
 # Temporary/editor files

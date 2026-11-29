@@ -21,7 +21,6 @@ namespace BorderlessGaming.Forms
         {
             _watcher = new ProcessWatcher(this);
             InitializeComponent();
-            LanguageManager.Setup(toolStripLanguages);
         }
 
         public void AddFavoriteToList(Favorite fav)
@@ -32,12 +31,6 @@ namespace BorderlessGaming.Forms
         public void RemoveFavoriteFromList(Favorite fav)
         {
             lstFavorites.Items.Remove(fav);
-        }
-
-        private void toolStripCheckForUpdates_CheckedChanged(object sender, EventArgs e)
-        {
-            Config.Instance.AppSettings.CheckForUpdates = toolStripCheckForUpdates.Checked;
-            Config.Save();
         }
 
         #region Local data
@@ -76,13 +69,6 @@ namespace BorderlessGaming.Forms
 
         #region Application Menu Events
 
-        private void toolStripRunOnStartup_CheckChanged(object sender, EventArgs e)
-        {
-            AutoStart.Setup(toolStripRunOnStartup.Checked);
-            Config.Instance.AppSettings.RunOnStartup = toolStripRunOnStartup.Checked;
-            Config.Save();
-        }
-
         private void toolStripGlobalHotkey_CheckChanged(object sender, EventArgs e)
         {
             Config.Instance.AppSettings.UseGlobalHotkey = toolStripGlobalHotkey.Checked;
@@ -102,26 +88,6 @@ namespace BorderlessGaming.Forms
             Config.Instance.AppSettings.UseMouseHideHotkey = toolStripMouseHide.Checked;
             Config.Save();
             RegisterHotkeys();
-        }
-
-        private void startMinimizedToTrayToolStripMenuItem_CheckedChanged(object sender, EventArgs e)
-        {
-            Config.Instance.AppSettings.StartMinimized = toolStripMinimizedToTray.Checked;
-            Config.Save();
-        }
-
-        private void hideBalloonTipsToolStripMenuItem_CheckedChanged(object sender, EventArgs e)
-        {
-            Config.Instance.AppSettings.HideBalloonTips = toolStripHideBalloonTips.Checked;
-            PublishTrayPreferences();
-            Config.Save();
-        }
-
-        private void closeToTrayToolStripMenuItem_CheckedChanged(object sender, EventArgs e)
-        {
-            Config.Instance.AppSettings.CloseToTray = toolStripCloseToTray.Checked;
-            PublishTrayPreferences();
-            Config.Save();
         }
 
         private void useSlowerWindowDetectionToolStripMenuItem_Click(object sender, EventArgs e)
@@ -184,24 +150,9 @@ namespace BorderlessGaming.Forms
             Manipulation.ToggleWindowsTaskbarVisibility();
         }
 
-        private void toolStripReportBug_Click(object sender, EventArgs e)
-        {
-            Tools.GotoSite("https://github.com/Codeusa/Borderless-Gaming/issues");
-        }
-
-        private void toolStripSupportUs_Click(object sender, EventArgs e)
-        {
-            Tools.GotoSite("http://store.steampowered.com/app/388080");
-        }
-
         private void toolStripRegexReference_Click(object sender, EventArgs e)
         {
             Tools.GotoSite("www.regular-expressions.info/reference.html");
-        }
-
-        private void toolStripAbout_Click(object sender, EventArgs e)
-        {
-            new AboutForm().ShowDialog();
         }
 
         private async void fullApplicationRefreshToolStripMenuItem_Click(object sender, EventArgs e)
@@ -232,11 +183,6 @@ namespace BorderlessGaming.Forms
             lstProcesses.Items.Clear();
             await _watcher.Refresh();
         }
-        private void rainwayToolStrip_Click(object sender, EventArgs e)
-        {
-            Tools.GotoSite("https://rainway.io/?ref=borderlessgaming");
-        }
-
         private void usageGuideToolStripMenuItem_Click(object sender, EventArgs e)
         {
             Tools.GotoSite("http://steamcommunity.com/app/388080/discussions/0/535151589899658778/");
@@ -794,15 +740,12 @@ fav.PositionX.ToString()), out int favPositionX);
 
                 var superSize = Screen.PrimaryScreen.Bounds;
 
+                var labels = ReadMonitorLabels();
                 foreach (var screen in Screen.AllScreens)
                 {
                     superSize = Tools.GetContainingRectangle(superSize, screen.Bounds);
 
-                    // fix for a .net-bug on Windows XP
-                    var idx = screen.DeviceName.IndexOf('\0');
-                    var fixedDeviceName = idx > 0 ? screen.DeviceName.Substring(0, idx) : screen.DeviceName;
-
-                    var label = fixedDeviceName + (screen.Primary ? " (P)" : string.Empty);
+                    var label = MonitorMenuLabel(screen, labels);
                     var index = contextFavScreen.DropDownItems.Add(new ToolStripMenuItem
                     {
                         Text =  label,
@@ -868,15 +811,12 @@ fav.PositionX.ToString()), out int favPositionX);
 
                 var superSize = Screen.PrimaryScreen.Bounds;
 
+                var labels = ReadMonitorLabels();
                 foreach (var screen in Screen.AllScreens)
                 {
                     superSize = Tools.GetContainingRectangle(superSize, screen.Bounds);
 
-                    // fix for a .net-bug on Windows XP
-                    var idx = screen.DeviceName.IndexOf('\0');
-                    var fixedDeviceName = idx > 0 ? screen.DeviceName.Substring(0, idx) : screen.DeviceName;
-
-                    var label = fixedDeviceName + (screen.Primary ? " (P)" : string.Empty);
+                    var label = MonitorMenuLabel(screen, labels);
 
                     var tsi = new ToolStripMenuItem(label);
                     tsi.Click += async (s, ea) => { await _watcher.RemoveBorder_ToSpecificScreen(pd, screen); };
@@ -897,12 +837,6 @@ fav.PositionX.ToString()), out int favPositionX);
         /// <summary>
         ///     Sets up the form
         /// </summary>
-        private void PublishTrayPreferences()
-        {
-            SetProp(Handle, "AMM.CloseToTray", Config.Instance.AppSettings.CloseToTray ? new IntPtr(1) : IntPtr.Zero);
-            SetProp(Handle, "AMM.HideTips", Config.Instance.AppSettings.HideBalloonTips ? new IntPtr(1) : IntPtr.Zero);
-        }
-
         private void MainWindow_Load(object sender, EventArgs e)
         {
             // set the title
@@ -910,19 +844,12 @@ fav.PositionX.ToString()), out int favPositionX);
 
             var settings = Config.Instance.AppSettings;
             // load up settings
-            toolStripRunOnStartup.Checked = settings.RunOnStartup;
             toolStripGlobalHotkey.Checked = settings.UseGlobalHotkey;
-            toolStripCheckForUpdates.Checked = settings.CheckForUpdates;
             toolStripMouseLock.Checked = settings.UseMouseLockHotkey;
             toolStripMouseHide.Checked = settings.UseMouseHideHotkey;
-            toolStripMinimizedToTray.Checked = settings.StartMinimized;
-            toolStripHideBalloonTips.Checked = settings.HideBalloonTips;
-            toolStripCloseToTray.Checked = settings.CloseToTray;
             toolStripViewFullProcessDetails.Checked = settings.ViewAllProcessDetails;
             toolStripSlowWindowDetection.Checked = settings.SlowWindowDetection;
 
-            trayIcon.Visible = false;
-            PublishTrayPreferences();
         }
 
         private void MainWindow_Shown(object sender, EventArgs e)
@@ -939,54 +866,6 @@ fav.PositionX.ToString()), out int favPositionX);
             // Update buttons' enabled/disabled state
             lstProcesses_SelectedIndexChanged(sender, e);
             lstFavorites_SelectedIndexChanged(sender, e);
-        }
-
-        /// <summary>
-        ///     Cleans up when the application exits (main form closes)
-        /// </summary>
-        private void MainWindow_FormClosing(object sender, FormClosingEventArgs e)
-        {
-            // Not allowed to exit the application if we've hidden the Windows taskbar.
-            //
-            // Make them exit the game that triggered the taskbar to be hidden -- or -- use a global hotkey to restore it.
-            if (Manipulation.WindowsTaskbarIsHidden)
-            {
-                _closingFromExitMenu = false;
-                e.Cancel = true;
-                return;
-            }
-
-            // If we're exiting -- or -- if we're closing-to-tray, then restore the mouse cursor.
-            //
-            // This prevents a scenario where the user can't (easily) get back to Borderless Gaming to undo the hidden mouse cursor.
-            Manipulation.ToggleMouseCursorVisibility(this, Boolstate.True);
-
-            // If the user didn't choose to exit from the tray icon context menu...
-            if (!_closingFromExitMenu)
-            {
-                // ... and they have the preference set to close-to-tray ...
-                if (Config.Instance.AppSettings.CloseToTray)
-                {
-                    // ... then minimize the app and do not exit (minimizing will trigger another event to hide the form)
-                    WindowState = FormWindowState.Minimized;
-                    e.Cancel = true;
-                    return;
-                }
-            }
-
-            // At this point, we're okay to exit the application
-
-            // Unregister all global hotkeys
-            UnregisterHotkeys();
-
-            // Hide the tray icon.  If we don't do this, then Environment.Exit() can sometimes ghost the icon in the
-            // Windows system tray area.
-            trayIcon.Visible = false;
-
-            // Overkill... the form should just close naturally.  Ideally we would just allow the form to close and
-            // the remaining code in Program.cs would execute (if there were any), but this is how Borderless Gaming has
-            // always exited and there may be a compatibility reason for it, so leaving it alone for now.
-            Environment.Exit(0);
         }
 
         private void addSelectedItem_MouseHover(object sender, EventArgs e)
@@ -1015,44 +894,7 @@ fav.PositionX.ToString()), out int favPositionX);
 
         #endregion
 
-        #region Tray Icon Events
-
-        private void trayIcon_DoubleClick(object sender, EventArgs e)
-        {
-            Show();
-            WindowState = FormWindowState.Normal;
-        }
-
-        private bool _closingFromExitMenu;
         private readonly ProcessWatcher _watcher;
-
-        private void exitToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            _closingFromExitMenu = true;
-            Close();
-        }
-
-        private void MainWindow_Resize(object sender, EventArgs e)
-        {
-            if (WindowState == FormWindowState.Minimized)
-            {
-                trayIcon.Visible = true;
-
-                if (Config.Instance.AppSettings.HideBalloonTips && !Config.Instance.StartupOptions.Silent)
-                {
-                    // Display a balloon tooltip message for 2 seconds
-                    trayIcon.BalloonTipText = string.Format(Resources.TrayMinimized, "Borderless Gaming");
-                    trayIcon.ShowBalloonTip(2000);
-                }
-
-                if (!Manipulation.WindowsTaskbarIsHidden)
-                {
-                    Hide();
-                }
-            }
-        }
-
-        #endregion
 
         #region Global HotKeys
 
@@ -1095,9 +937,7 @@ fav.PositionX.ToString()), out int favPositionX);
         {
             if (m.Msg == 0x8000 + 76)
             {
-                int command = m.WParam.ToInt32();
-                if (command == 8) m.Result = Manipulation.WindowsTaskbarIsHidden ? new IntPtr(1) : IntPtr.Zero;
-                else HandleMirrorCommand(command);
+                HandleMirrorCommand(m.WParam.ToInt32());
                 return;
             }
             if (m.Msg == Native.WM_HOTKEY)
@@ -1197,9 +1037,5 @@ fav.PositionX.ToString()), out int favPositionX);
             RefreshFavoritesList(fav);
         }
 
-        private void checkOutRainwayToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            Tools.GotoSite("https://rainway.io/?ref=borderlessgaming3");
-        }
     }
 }

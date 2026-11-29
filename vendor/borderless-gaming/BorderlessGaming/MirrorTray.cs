@@ -1,5 +1,6 @@
 using System;
-using System.Drawing;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using BorderlessGaming.Logic.Models;
@@ -27,13 +28,6 @@ namespace BorderlessGaming.Forms
                 case 4: toolStripPauseAutomaticProcessing.PerformClick(); break;
                 case 5: toolStripOptions.DropDown.Show(Cursor.Position); break;
                 case 6: toolsToolStripMenuItem.DropDown.Show(Cursor.Position); break;
-                case 7:
-                    if (!Config.Instance.AppSettings.CloseToTray)
-                    {
-                        SetProp(Handle, "AMM.Closing", new IntPtr(1));
-                        Application.ExitThread();
-                    }
-                    break;
 
             }
         }
@@ -43,6 +37,33 @@ namespace BorderlessGaming.Forms
             if (Manipulation.WindowsTaskbarIsHidden) Manipulation.ToggleWindowsTaskbarVisibility(Boolstate.True);
             Manipulation.ToggleMouseCursorVisibility(this, Boolstate.True);
             UnregisterHotkeys();
+        }
+
+        private static Dictionary<string, string> ReadMonitorLabels()
+        {
+            var labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "monitors.txt");
+            try
+            {
+                using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                using (var reader = new StreamReader(file))
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        var fields = line.Split(new[] { '\t' }, 2);
+                        if (fields.Length == 2) labels[fields[0]] = fields[1];
+                    }
+                }
+            }
+            catch (IOException) { /* A display change can leave the labels temporarily unavailable. */ }
+            return labels;
+        }
+
+        private static string MonitorMenuLabel(Screen screen, Dictionary<string, string> labels)
+        {
+            var device = screen.DeviceName.TrimEnd('\0');
+            return (labels.TryGetValue(device, out var label) ? label : device).Replace("&", "&&");
         }
 
         private void ShowWindowsMenu(bool chooseDisplay)
@@ -65,9 +86,10 @@ namespace BorderlessGaming.Forms
             };
             if (chooseDisplay)
             {
+                var labels = ReadMonitorLabels();
                 foreach (var screen in Screen.AllScreens)
                 {
-                    var item = new ToolStripMenuItem(screen.DeviceName);
+                    var item = new ToolStripMenuItem(MonitorMenuLabel(screen, labels));
                     populate(item.DropDownItems, screen);
                     menu.Items.Add(item);
                 }

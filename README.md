@@ -57,9 +57,9 @@ This produces `mirror.exe`. The first launch opens the setup window.
 
 ## Borderless Gaming
 
-Open the **Borderless Gaming** tab in Setup or use the Mirror tray menu. This tab hosts the original 9.6.0 WinForms application, including its process and favorite lists, context menus, Options, Tools, and language selection. Changes take effect within Borderless Gaming immediately. Its monitor menu enumerates Windows displays independently of the mirror configuration.
+Open the **Borderless Gaming** tab in Setup or use the Mirror tray menu. This tab hosts the original 9.6.0 WinForms application, including its process and favorite lists, context menus, Options and Tools. Changes take effect within Borderless Gaming immediately. Its display menus use the same monitor names as Mirror Setup and let you choose the destination independently.
 
-Mirror ships as one executable. It unpacks its embedded .NET Framework 4.8 worker into a private temporary directory at launch. Borderless Gaming stores its favorites and preferences in the upstream format under `%APPDATA%\Active Monitor Mirror\Borderless Gaming`. Its **Close to tray** preference controls whether processing continues when closing Setup from this tab. Switching tabs keeps processing active. The embedded component and its source are provided under the license in [vendor/borderless-gaming/LICENSE](vendor/borderless-gaming/LICENSE).
+Mirror ships as one executable. It unpacks its embedded .NET Framework 4.8 worker into a private temporary directory at launch. Borderless Gaming stores its favorites and preferences beside the executable in `borderless.cfg`. On first launch it copies an existing Borderless configuration from the previous Roaming AppData location. Closing Setup keeps favorites processing in the Mirror tray. The embedded component and its source are provided under the license in [vendor/borderless-gaming/LICENSE](vendor/borderless-gaming/LICENSE).
 
 ## Mirroring options
 

@@ -78,85 +78,9 @@ namespace BorderlessGaming.Logic.Core
                MessageBox.Show($"No Langauges have been loaded! Ensure {AppEnvironment.LanguagePath} exist with at least one .lang file.");
                Environment.Exit(0);
             }
-            var defaultLang = Languages.Values.FirstOrDefault(lang => lang.Culture.Equals(Config.Instance.AppSettings.DefaultCulture));
+            var defaultLang = Languages.Values.FirstOrDefault(lang => lang.Culture.Equals("en-US"));
             defaultLang?.Set();
         }
 
-        public static void Setup(ToolStripMenuItem toolStripLanguages)
-        {
-
-            foreach (var lang in Languages.Values)
-            {
-                var item = toolStripLanguages.DropDownItems.Add(new ToolStripMenuItem
-                {
-                    Text = lang.ToString(),
-                    CheckOnClick = true,
-                    Checked = IsDefault(lang.DisplayName)
-                });
-                toolStripLanguages.DropDownItems[item].Click += (s, ea) =>
-                {
-                    var tt = (ToolStripMenuItem)s;
-                    if (!tt.Checked)
-                    {
-                        if (IsDefault(tt.Text) && !LanguageSelected(toolStripLanguages.DropDownItems))
-                        {
-                            tt.Checked = true;
-                        }
-                        return;
-                    }
-                    foreach (ToolStripMenuItem dropItem in toolStripLanguages.DropDownItems)
-                    {
-                        if (dropItem != tt)
-                        {
-                            dropItem.Checked = false;
-                        }
-                    }
-                    SetDefaultLanguage(tt.Text);
-                };
-            }
-        }
-
-        private static bool LanguageSelected(ToolStripItemCollection dropDownItems)
-        {
-            var anyChecked = false;
-            foreach (ToolStripMenuItem dropItem in dropDownItems)
-            {
-                anyChecked = dropItem.Checked;
-            }
-            return anyChecked;
-        }
-
-        private static bool IsDefault(string displayName)
-        {
-            try
-            {
-                var defaultCulture = Config.Instance.AppSettings.DefaultCulture;
-                var langauge = Languages.Values.FirstOrDefault(lang => lang.DisplayName.Equals(displayName));
-                return langauge != null && langauge.Culture.Equals(defaultCulture);
-            }
-            catch
-            {
-
-                return false;
-            }
-        }
-
-        private static void SetDefaultLanguage(string tsiText)
-        {
-            var langauge = Languages.Values.FirstOrDefault(lang => lang.DisplayName.Equals(tsiText));
-            if (langauge != null)
-            {
-                Config.Instance.AppSettings.DefaultCulture = langauge.Culture;
-                Config.Save();
-                langauge.Set();
-                var dialogResult = MessageBox.Show(Data("settingConfirmationPrompt"), Data("settingConfirmationTitle"),
-                    MessageBoxButtons.YesNo);
-                if (dialogResult == DialogResult.Yes)
-                {
-                    Application.ExitThread();
-                    Environment.ExitCode = 71;
-                }
-            }
-        }
     }
 }

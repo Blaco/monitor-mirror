@@ -1,4 +1,5 @@
 #include "borderless_host.h"
+#include "monitors.h"
 #include <objbase.h>
 #include <filesystem>
 #include <fstream>
@@ -10,7 +11,6 @@ namespace BorderlessHost {
 namespace fs = std::filesystem;
 static HWND controller, panel;
 static HANDLE process;
-static bool startupLaunch, reopening;
 static DWORD processId;
 static fs::path directory;
 static std::vector<fs::path> extracted;
@@ -61,14 +61,27 @@ static void unpack() {
     }
 }
 
+void RefreshMonitorLabels() {
+    if (directory.empty()) return;
+    auto file=directory/L"monitors.txt";
+    auto pending=directory/L"monitors.tmp";
+    std::ofstream out(pending,std::ios::binary);
+    std::wstring labels(1,0xfeff);
+    for (const auto& monitor:EnumMonitors())
+        labels+=monitor.device+L"\t"+monitor.label()+L"\n";
+    out.write(reinterpret_cast<const char*>(labels.data()),labels.size()*sizeof(wchar_t));
+    out.close();
+    if (!out || !MoveFileExW(pending.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileW(pending.c_str());
+        return;
+    }
+}
 static void launch() {
     wchar_t exe[32768]{};
     GetModuleFileNameW(nullptr,exe,32768);
     auto worker=directory/L"BorderlessGaming.exe";
     std::wstring cmd=L"\""+worker.wstring()+L"\" "+std::to_wstring(GetCurrentProcessId())+L" "+
         std::to_wstring(reinterpret_cast<UINT_PTR>(panel))+L" \""+exe+L"\"";
-    cmd+=startupLaunch?L" startup":L" tray";
-    startupLaunch=false;
     STARTUPINFOW si{sizeof si};
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(worker.c_str(),cmd.data(),nullptr,nullptr,FALSE,0,nullptr,directory.c_str(),&si,&pi)) {
@@ -81,13 +94,12 @@ static void launch() {
     SetWindowTextW(panel,L"Opening Borderless Gaming...");
 }
 
-void Start(HWND owner,bool atLogin) {
-    startupLaunch=atLogin;
+void Start(HWND owner) {
     controller=owner;
     panel=CreateWindowExW(WS_EX_CONTROLPARENT,L"STATIC",nullptr,WS_CHILD|WS_CLIPCHILDREN|SS_CENTER,
                           0,0,860,480,owner,nullptr,GetModuleHandleW(nullptr),nullptr);
     if (!panel) return;
-    try { unpack(); launch(); }
+    try { unpack(); RefreshMonitorLabels(); launch(); }
     catch (const std::exception&) { SetWindowTextW(panel,L"Could not unpack Borderless Gaming."); }
 }
 
@@ -103,8 +115,7 @@ void Poll() {
     if (!process || !GetExitCodeProcess(process,&status) || status==STILL_ACTIVE) return;
     CloseHandle(process);
     process=nullptr;
-    if (status==71 || reopening) { reopening=false; launch(); } // language change
-    else SetWindowTextW(panel,L"Borderless Gaming has closed. Reopen the tab to restart it.");
+    SetWindowTextW(panel,L"Borderless Gaming has closed. Reopen the tab to restart it.");
 }
 
 void ShowPage(HWND setup,int x,int y,int width,int height) {
@@ -140,22 +151,9 @@ bool TrayCommand(UINT id) {
     return true;
 }
 
-bool ClosePage() {
-    if (HWND child=form()) {
-        DWORD_PTR hidden=0;
-        if (!SendMessageTimeoutW(child,commandMessage,8,0,SMTO_ABORTIFHUNG,500,&hidden) || hidden)
-            return false;
-        if (GetPropW(child,L"AMM.CloseToTray") && !GetPropW(child,L"AMM.HideTips"))
-            PostMessageW(controller,TrayTipMessage,0,0);
-        PostMessageW(child,commandMessage,7,0);
-    }
-    return true;
-}
-
 void Retry() {
     Poll();
     if (!process && !directory.empty()) launch();
-    else if (process && form() && GetPropW(form(),L"AMM.Closing")) reopening=true;
 }
 
 void Stop() {
@@ -178,6 +176,9 @@ void Stop() {
         fs::remove(path,ec);
         if (path.parent_path()!=directory) fs::remove(path.parent_path(),ec);
     }
-    if (!directory.empty()) fs::remove(directory,ec);
+    if (!directory.empty()) {
+        fs::remove(directory/L"monitors.txt",ec);
+        fs::remove(directory,ec);
+    }
 }
 }

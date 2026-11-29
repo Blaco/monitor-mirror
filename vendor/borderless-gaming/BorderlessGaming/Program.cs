@@ -21,7 +21,7 @@ namespace BorderlessGaming
         [STAThread]
         static void Main(string[] args)
         {
-            if (args.Length != 4 || !int.TryParse(args[0], out var pid) ||
+            if (args.Length != 3 || !int.TryParse(args[0], out var pid) ||
                 !long.TryParse(args[1], out var handle)) return;
             var panel = new IntPtr(handle);
             GetWindowThreadProcessId(panel, out var owner);
@@ -32,6 +32,7 @@ namespace BorderlessGaming
             {
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                AppEnvironment.MigrateConfig();
                 Tools.Setup();
                 ForegroundManager.Subscribe();
                 using (var form = new MainWindow())
@@ -48,8 +49,6 @@ namespace BorderlessGaming
                         if (host.HasExited) { Application.ExitThread(); return; }
                         if (GetClientRect(panel, out var rect) && form.Size != rect.Size) form.Size = rect.Size;
                     };
-                    if (args[3] == "startup" && !BorderlessGaming.Logic.Models.Config.Instance.AppSettings.StartMinimized)
-                        PostMessage(GetParent(panel), 0x0111, new IntPtr(4100), IntPtr.Zero);
                     timer.Start();
                     Application.Run();
                     form.RestoreDesktop();
@@ -59,7 +58,5 @@ namespace BorderlessGaming
 
         [DllImport("user32")]
         static extern IntPtr GetParent(IntPtr hwnd);
-        [DllImport("user32")]
-        static extern bool PostMessage(IntPtr hwnd, int message, IntPtr wp, IntPtr lp);
     }
 }

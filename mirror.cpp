@@ -1102,14 +1102,6 @@ static LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
     if (msg == taskbarCreated) { if (g_trayAdded) Shell_NotifyIconW(NIM_ADD,&g_nid); return 0; }
     switch (msg) {
     case WM_TIMER: BorderlessHost::Poll(); return 0;
-    case BorderlessHost::TrayTipMessage: {
-        NOTIFYICONDATAW tip=g_nid;
-        tip.uFlags=NIF_INFO;
-        wcscpy(tip.szInfoTitle,L"Borderless Gaming");
-        wcscpy(tip.szInfo,L"Borderless Gaming is running in the Mirror tray.");
-        Shell_NotifyIconW(NIM_MODIFY,&tip);
-        return 0;
-    }
     case BorderlessHost::RetryMessage: BorderlessHost::Retry(); return 0;
     case WM_MAG_HOTKEY_CONFIG:
         UnregisterHotKey(hwnd,ID_MAG_HOTKEY);
@@ -1136,6 +1128,7 @@ static LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         else if (LOWORD(wp)==IDM_QUIT) { g_running=false; wakeRenderer(); }
         return 0;
     case WM_DISPLAYCHANGE:
+        BorderlessHost::RefreshMonitorLabels();
         g_reconfigure=true; wakeRenderer(); return 0;
     case WM_POWERBROADCAST:
         if (wp==PBT_APMRESUMEAUTOMATIC || wp==PBT_APMRESUMESUSPEND) { g_reconfigure=true; wakeRenderer(); }
@@ -1500,7 +1493,7 @@ static HANDLE claimInstance(bool& cancelled) {
     return nullptr;
 }
 
-int WINAPI wWinMain(HINSTANCE hInst,HINSTANCE,PWSTR args,int) {
+int WINAPI wWinMain(HINSTANCE hInst,HINSTANCE,PWSTR,int) {
     g_hInst=hInst;
     typedef BOOL (WINAPI* SetCtx)(HANDLE);
     if (auto p=(SetCtx)GetProcAddress(GetModuleHandleW(L"user32"),"SetProcessDpiAwarenessContext")) p((HANDLE)-4);
@@ -1533,7 +1526,7 @@ int WINAPI wWinMain(HINSTANCE hInst,HINSTANCE,PWSTR args,int) {
     g_wake=CreateEventW(nullptr,FALSE,FALSE,nullptr);
     if (!g_wake) { DestroyWindow(g_controller); return 1; }
     addTray(g_controller); g_trayAdded=true; updateTray(false);
-    BorderlessHost::Start(g_controller,args && wcscmp(args,L"--borderless-startup")==0);
+    BorderlessHost::Start(g_controller);
     SetTimer(g_controller,1,1000,nullptr);
     HANDLE worker=CreateThread(nullptr,0,renderWorker,nullptr,0,nullptr);
     if (!worker) { removeTray(); CloseHandle(g_wake); DestroyWindow(g_controller); return 1; }

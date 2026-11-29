@@ -961,7 +961,7 @@ static void createOptionTooltips(HWND hwnd, DlgState* s, HINSTANCE hi) {
     add(s->hFlipV, L"Flip the mirrored image top to bottom. Fixed-source mode only.");
     add(s->hWindowed, L"Use a movable, resizable mirror window instead of a dedicated mirror display. Cursor confinement and window protection are inactive in this mode. Fixed-source mode only.");
     add(s->hLog, L"Write diagnostic information to mirror.log next to mirror.exe. Useful for troubleshooting; leave off for normal use.");
-    add(s->hLockCursor, L"Keep the cursor off the target monitor when the mirror covers only part of it. Pause to access the target.");
+    add(s->hLockCursor, L"Editable in fixed-source mode when the target box covers only part of the display and Black background is off. Pause to access the target.");
     add(s->hMagEnable,L"Enable a local lens on the mirrored image only. The working monitor and actual pointer are unchanged.");
     add(s->hMagMode,L"Toggle with a hotkey, show while holding it, or always show the lens while the pointer is in the captured area.");
     add(s->hMagShape,L"Choose ellipse, rectangle, or rounded rectangle. Equal width and height produce a circle or square.");
@@ -1480,7 +1480,6 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp){
         if (g_setupWindow==hwnd) g_setupWindow=nullptr;
         break;
     case WM_CLOSE:
-        if (s && s->page==2 && !BorderlessHost::ClosePage()) return 0;
         if (s){ s->result = ConfigResult::Quit; s->done = true; }
         DestroyWindow(hwnd);
         return 0;
