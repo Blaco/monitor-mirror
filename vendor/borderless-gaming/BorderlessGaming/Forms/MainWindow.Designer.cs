@@ -1,4 +1,3 @@
-using BorderlessGaming.Logic.Core;
 using BorderlessGaming.Properties;
 
 namespace BorderlessGaming.Forms
@@ -141,27 +140,27 @@ namespace BorderlessGaming.Forms
             this.toolStripByRegex,
             this.toolStripByProcess});
             this.contextAddToFavs.Name = "contextAddToFavs";
-            this.contextAddToFavs.Text = LanguageManager.Data("contextAddToFavs");
+            this.contextAddToFavs.Text = "Add to Favorites...";
             // 
             // byTheWindowTitleTextToolStripMenuItem
             // 
             resources.ApplyResources(this.toolStripByTheWindowTitle, "toolStripByTheWindowTitle");
             this.toolStripByTheWindowTitle.Name = "toolStripByTheWindowTitle";
-            this.toolStripByTheWindowTitle.Text = LanguageManager.Data("toolStripByTheWindowTitle");
+            this.toolStripByTheWindowTitle.Text = "... by the window title text";
             this.toolStripByTheWindowTitle.Click += new System.EventHandler(this.byTheWindowTitleTextToolStripMenuItem_Click);
             // 
             // byTheWindowTitleTextregexToolStripMenuItem
             // 
             resources.ApplyResources(this.toolStripByRegex, "toolStripByRegex");
             this.toolStripByRegex.Name = "toolStripByRegex";
-            this.toolStripByRegex.Text = LanguageManager.Data("toolStripByRegex");
+            this.toolStripByRegex.Text = "... by the window title text (regex)";
             this.toolStripByRegex.Click += new System.EventHandler(this.byTheWindowTitleTextregexToolStripMenuItem_Click);
             // 
             // byTheProcessBinaryNameToolStripMenuItem
             // 
             resources.ApplyResources(this.toolStripByProcess, "toolStripByProcess");
             this.toolStripByProcess.Name = "toolStripByProcess";
-            this.toolStripByProcess.Text = LanguageManager.Data("toolStripByProcess");
+            this.toolStripByProcess.Text = "... by the process binary name";
             this.toolStripByProcess.Click += new System.EventHandler(this.byTheProcessBinaryNameToolStripMenuItem_Click);
             // 
             // toolStripMenuItem1
@@ -173,20 +172,20 @@ namespace BorderlessGaming.Forms
             // 
             resources.ApplyResources(this.contextBorderless, "contextBorderless");
             this.contextBorderless.Name = "contextBorderless";
-            this.contextBorderless.Text = LanguageManager.Data("contextBorderless");
+            this.contextBorderless.Text = "Make Borderless";
             this.contextBorderless.Click += new System.EventHandler(this.btnMakeBorderless_Click);
             // 
             // contextBorderlessOn
             // 
             resources.ApplyResources(this.contextBorderlessOn, "contextBorderlessOn");
             this.contextBorderlessOn.Name = "contextBorderlessOn";
-            this.contextBorderlessOn.Text = LanguageManager.Data("contextBorderlessOn");
+            this.contextBorderlessOn.Text = "Make Borderless On...";
             // 
             // setWindowTitleToolStripMenuItem
             // 
             resources.ApplyResources(this.toolStripSetWindowTitle, "toolStripSetWindowTitle");
             this.toolStripSetWindowTitle.Name = "toolStripSetWindowTitle";
-            this.toolStripSetWindowTitle.Text = LanguageManager.Data("toolStripSetWindowTitle");
+            this.toolStripSetWindowTitle.Text = "Set Window Title";
             this.toolStripSetWindowTitle.Click += new System.EventHandler(this.setWindowTitleToolStripMenuItem_Click);
             // 
             // toolStripMenuItem8
@@ -198,13 +197,13 @@ namespace BorderlessGaming.Forms
             // 
             resources.ApplyResources(this.toolStripHideProcess, "toolStripHideProcess");
             this.toolStripHideProcess.Name = "toolStripHideProcess";
-            this.toolStripHideProcess.Text = LanguageManager.Data("toolStripHideProcess");
+            this.toolStripHideProcess.Text = "Hide This Process";
             this.toolStripHideProcess.Click += new System.EventHandler(this.hideThisProcessToolStripMenuItem_Click);
             // 
             // contextFavScreen
             // 
             resources.ApplyResources(this.contextFavScreen, "contextFavScreen");
-            this.contextFavScreen.Text = LanguageManager.Data("contextFavScreen");
+            this.contextFavScreen.Text = "Select Favorite Screen...";
             this.contextFavScreen.Name = "contextFavScreen";
             // 
             // addSelectedItem
@@ -253,7 +252,7 @@ namespace BorderlessGaming.Forms
             resources.ApplyResources(this.toolStripFullScreen, "toolStripFullScreen");
             this.toolStripFullScreen.CheckOnClick = true;
             this.toolStripFullScreen.Name = "toolStripFullScreen";
-            this.toolStripFullScreen.Text = LanguageManager.Data("toolStripFullScreen");
+            this.toolStripFullScreen.Text = "Full Screen";
             this.toolStripFullScreen.Click += new System.EventHandler(this.fullScreenToolStripMenuItem_Click);
             // 
             // noSizeChangeToolStripMenuItem
@@ -261,14 +260,14 @@ namespace BorderlessGaming.Forms
             resources.ApplyResources(this.toolStripNoSizeChange, "toolStripNoSizeChange");
             this.toolStripNoSizeChange.CheckOnClick = true;
             this.toolStripNoSizeChange.Name = "toolStripNoSizeChange";
-            this.toolStripNoSizeChange.Text = LanguageManager.Data("toolStripNoSizeChange");
+            this.toolStripNoSizeChange.Text = "No Size Change";
             this.toolStripNoSizeChange.Click += new System.EventHandler(this.noSizeChangeToolStripMenuItem_Click);
             // 
             // setWindowSizeToolStripMenuItem
             // 
             resources.ApplyResources(this.toolStripSetSetWindowSize, "toolStripSetSetWindowSize");
             this.toolStripSetSetWindowSize.Name = "toolStripSetSetWindowSize";
-            this.toolStripSetSetWindowSize.Text = LanguageManager.Data("toolStripSetSetWindowSize");
+            this.toolStripSetSetWindowSize.Text = "Set Window Size";
             this.toolStripSetSetWindowSize.Click += new System.EventHandler(this.setWindowSizeToolStripMenuItem_Click);
             // 
             // toolStripMenuItem6
@@ -281,14 +280,14 @@ namespace BorderlessGaming.Forms
             resources.ApplyResources(this.toolStripAutomaximize, "toolStripAutomaximize");
             this.toolStripAutomaximize.CheckOnClick = true;
             this.toolStripAutomaximize.Name = "toolStripAutomaximize";
-            this.toolStripAutomaximize.Text = LanguageManager.Data("toolStripAutomaximize");
+            this.toolStripAutomaximize.Text = "Auto-Maximize";
             this.toolStripAutomaximize.Click += new System.EventHandler(this.automaximizeToolStripMenuItem_Click);
             // 
             // adjustWindowBoundsToolStripMenuItem
             // 
             resources.ApplyResources(this.toolStripAdjustWindowBounds, "toolStripAdjustWindowBounds");
             this.toolStripAdjustWindowBounds.Name = "toolStripAdjustWindowBounds";
-            this.toolStripAdjustWindowBounds.Text = LanguageManager.Data("toolStripAdjustWindowBounds");
+            this.toolStripAdjustWindowBounds.Text = "Adjust Window bounds";
             this.toolStripAdjustWindowBounds.Click += new System.EventHandler(this.adjustWindowBoundsToolStripMenuItem_Click);
             // 
             // toolStripMenuItem4
@@ -301,7 +300,7 @@ namespace BorderlessGaming.Forms
             resources.ApplyResources(this.toolStripAlwaysOnTop, "toolStripAlwaysOnTop");
             this.toolStripAlwaysOnTop.CheckOnClick = true;
             this.toolStripAlwaysOnTop.Name = "toolStripAlwaysOnTop";
-            this.toolStripAlwaysOnTop.Text = LanguageManager.Data("toolStripAlwaysOnTop");
+            this.toolStripAlwaysOnTop.Text = "Always On Top";
             this.toolStripAlwaysOnTop.Click += new System.EventHandler(this.alwaysOnTopToolStripMenuItem_Click);
             // 
             // delayBorderlessToolStripMenuItem
@@ -309,7 +308,7 @@ namespace BorderlessGaming.Forms
             resources.ApplyResources(this.toolStripDelayBorderless, "toolStripDelayBorderless");
             this.toolStripDelayBorderless.CheckOnClick = true;
             this.toolStripDelayBorderless.Name = "toolStripDelayBorderless";
-            this.toolStripDelayBorderless.Text = LanguageManager.Data("toolStripDelayBorderless");
+            this.toolStripDelayBorderless.Text = "Delay Borderless Window";
             this.toolStripDelayBorderless.Click += new System.EventHandler(this.delayBorderlessToolStripMenuItem_Click);
             // 
             // hideMouseCursorToolStripMenuItem
@@ -317,7 +316,7 @@ namespace BorderlessGaming.Forms
             resources.ApplyResources(this.toolStripHideMouseCursor, "toolStripHideMouseCursor");
             this.toolStripHideMouseCursor.CheckOnClick = true;
             this.toolStripHideMouseCursor.Name = "toolStripHideMouseCursor";
-            this.toolStripHideMouseCursor.Text = LanguageManager.Data("toolStripHideMouseCursor");
+            this.toolStripHideMouseCursor.Text = "Hide Mouse Cursor";
             this.toolStripHideMouseCursor.Click += new System.EventHandler(this.hideMouseCursorToolStripMenuItem_Click);
             // 
             // hideWindowsTaskbarToolStripMenuItem
@@ -325,14 +324,14 @@ namespace BorderlessGaming.Forms
             resources.ApplyResources(this.toolStripHideWindowsTaskbar, "toolStripHideWindowsTaskbar");
             this.toolStripHideWindowsTaskbar.CheckOnClick = true;
             this.toolStripHideWindowsTaskbar.Name = "toolStripHideWindowsTaskbar";
-            this.toolStripHideWindowsTaskbar.Text = LanguageManager.Data("toolStripHideWindowsTaskbar");
+            this.toolStripHideWindowsTaskbar.Text = "Hide Windows Taskbar";
             this.toolStripHideWindowsTaskbar.Click += new System.EventHandler(this.hideWindowsTaskbarToolStripMenuItem_Click);
             // 
             // removeMenusToolStripMenuItem
             // 
             resources.ApplyResources(this.toolStripRemoveMenus, "toolStripRemoveMenus");
             this.toolStripRemoveMenus.CheckOnClick = true;
-            this.toolStripRemoveMenus.Text = LanguageManager.Data("toolStripRemoveMenus");
+            this.toolStripRemoveMenus.Text = "Remove Menus";
             this.toolStripRemoveMenus.Name = "toolStripRemoveMenus";
             this.toolStripRemoveMenus.Click += new System.EventHandler(this.removeMenusToolStripMenuItem_Click);
             // 
@@ -346,14 +345,14 @@ namespace BorderlessGaming.Forms
             resources.ApplyResources(this.toolStripMuteInBackground, "toolStripMuteInBackground");
             this.toolStripMuteInBackground.CheckOnClick = true;
             this.toolStripMuteInBackground.Name = "toolStripMuteInBackground";
-            this.toolStripMuteInBackground.Text = LanguageManager.Data("toolStripMuteInBackground");
+            this.toolStripMuteInBackground.Text = "Mute In Background";
             this.toolStripMuteInBackground.Click += new System.EventHandler(this.muteInBackgroundToolStripMenuItem_Click);
             // 
             // contextRemoveFromFavsm
             // 
             resources.ApplyResources(this.contextRemoveFromFavs, "contextRemoveFromFavs");
             this.contextRemoveFromFavs.Name = "contextRemoveFromFavs";
-            this.contextRemoveFromFavs.Text = LanguageManager.Data("contextRemoveFromFavs");
+            this.contextRemoveFromFavs.Text = "Remove From Favorites";
             this.contextRemoveFromFavs.Click += new System.EventHandler(this.btnRemoveFavorite_Click);
             // 
             // btnRemoveFavorite
@@ -369,13 +368,13 @@ namespace BorderlessGaming.Forms
             // 
             resources.ApplyResources(this.processLabel, "processLabel");
             this.processLabel.Name = "processLabel";
-            this.processLabel.Text = LanguageManager.Data("processLabel");
+            this.processLabel.Text = "Applications:";
             // 
             // favoritesLabel
             // 
             resources.ApplyResources(this.favoritesLabel, "favoritesLabel");
             this.favoritesLabel.Name = "favoritesLabel";
-            this.favoritesLabel.Text = LanguageManager.Data("favoritesLabel");
+            this.favoritesLabel.Text = "Favorites (automatic):";
             // 
             // mnuMain
             // 
@@ -398,7 +397,7 @@ namespace BorderlessGaming.Forms
             this.toolStripMenuItem10,
             this.toolStripRestoreProcesses});
             this.toolStripOptions.Name = "toolStripOptions";
-            this.toolStripOptions.Text = LanguageManager.Data("toolStripOptions");
+            this.toolStripOptions.Text = "Options";
             // 
 
             // 
@@ -408,21 +407,21 @@ namespace BorderlessGaming.Forms
             this.toolStripGlobalHotkey.CheckOnClick = true;
             this.toolStripGlobalHotkey.Name = "toolStripGlobalHotkey";
             this.toolStripGlobalHotkey.CheckedChanged += new System.EventHandler(this.toolStripGlobalHotkey_CheckChanged);
-            this.toolStripGlobalHotkey.Text = LanguageManager.Data("toolStripGlobalHotkey") + " (Win+F6)";
+            this.toolStripGlobalHotkey.Text = "Use Global Hotkey" + " (Win+F6)";
             // 
             // toolStripMouseLock
             // 
             resources.ApplyResources(this.toolStripMouseLock, "toolStripMouseLock");
             this.toolStripMouseLock.CheckOnClick = true;
             this.toolStripMouseLock.Name = "toolStripMouseLock";
-            this.toolStripMouseLock.Text = LanguageManager.Data("toolStripMouseLock") + " (Scroll Lock)";
+            this.toolStripMouseLock.Text = "Use Mouse Lock Hotkey" + " (Scroll Lock)";
             this.toolStripMouseLock.CheckedChanged += new System.EventHandler(this.toolStripMouseLock_CheckChanged);
             // 
             // useMouseHideHotkeyWinScrollLockToolStripMenuItem
             // 
             resources.ApplyResources(this.toolStripMouseHide, "toolStripMouseHide");
             this.toolStripMouseHide.CheckOnClick = true;
-            this.toolStripMouseHide.Text = LanguageManager.Data("toolStripMouseHide") + " (Win+Scroll Lock)";
+            this.toolStripMouseHide.Text = "Use Mouse Hide Hotkey" + " (Win+Scroll Lock)";
             this.toolStripMouseHide.Name = "toolStripMouseHide";
             this.toolStripMouseHide.CheckedChanged += new System.EventHandler(this.useMouseHideHotkeyWinScrollLockToolStripMenuItem_CheckChanged);
             // 
@@ -430,7 +429,7 @@ namespace BorderlessGaming.Forms
             // 
             resources.ApplyResources(this.toolStripSlowWindowDetection, "toolStripSlowWindowDetection");
             this.toolStripSlowWindowDetection.CheckOnClick = true;
-            this.toolStripSlowWindowDetection.Text = LanguageManager.Data("toolStripSlowWindowDetection");
+            this.toolStripSlowWindowDetection.Text = "Use Slower Window Detection";
             this.toolStripSlowWindowDetection.Name = "toolStripSlowWindowDetection";
             this.toolStripSlowWindowDetection.Click += new System.EventHandler(this.useSlowerWindowDetectionToolStripMenuItem_Click);
             // 
@@ -438,7 +437,7 @@ namespace BorderlessGaming.Forms
             // 
             resources.ApplyResources(this.toolStripViewFullProcessDetails, "toolStripViewFullProcessDetails");
             this.toolStripViewFullProcessDetails.CheckOnClick = true;
-            this.toolStripViewFullProcessDetails.Text = LanguageManager.Data("toolStripViewFullProcessDetails");
+            this.toolStripViewFullProcessDetails.Text = "View Full Process Details";
             this.toolStripViewFullProcessDetails.Name = "toolStripViewFullProcessDetails";
             this.toolStripViewFullProcessDetails.CheckedChanged += new System.EventHandler(this.viewFullProcessDetailsToolStripMenuItem_CheckedChanged);
             // 
@@ -451,7 +450,7 @@ namespace BorderlessGaming.Forms
             // 
             resources.ApplyResources(this.toolStripRestoreProcesses, "toolStripRestoreProcesses");
             this.toolStripRestoreProcesses.Name = "toolStripRestoreProcesses";
-            this.toolStripRestoreProcesses.Text = LanguageManager.Data("toolStripRestoreProcesses");
+            this.toolStripRestoreProcesses.Text = "Restore All Hidden Applications";
             this.toolStripRestoreProcesses.Click += new System.EventHandler(this.resetHiddenProcessesToolStripMenuItem_Click);
             // 
             // toolsToolStripMenuItem
@@ -466,13 +465,13 @@ namespace BorderlessGaming.Forms
             this.toolStripMenuItem12,
             this.toolStripFullApplicationRefresh});
             this.toolsToolStripMenuItem.Name = "toolsToolStripMenuItem";
-            this.toolsToolStripMenuItem.Text = LanguageManager.Data("toolsToolStripMenuItem");
+            this.toolsToolStripMenuItem.Text = "Tools";
             // 
             // pauseAutomaticProcessingToolStripMenuItem
             // 
             resources.ApplyResources(this.toolStripPauseAutomaticProcessing, "toolStripPauseAutomaticProcessing");
             this.toolStripPauseAutomaticProcessing.CheckOnClick = true;
-            this.toolStripPauseAutomaticProcessing.Text = LanguageManager.Data("toolStripPauseAutomaticProcessing");
+            this.toolStripPauseAutomaticProcessing.Text = "Pause Automatic Processing";
             this.toolStripPauseAutomaticProcessing.Name = "toolStripPauseAutomaticProcessing";
             this.toolStripPauseAutomaticProcessing.Click += new System.EventHandler(this.pauseAutomaticProcessingToolStripMenuItem_Click);
             // 
@@ -480,7 +479,7 @@ namespace BorderlessGaming.Forms
             // 
             resources.ApplyResources(this.toolStripOpenDataFolder, "toolStripOpenDataFolder");
             this.toolStripOpenDataFolder.Name = "toolStripOpenDataFolder";
-            this.toolStripOpenDataFolder.Text = LanguageManager.Data("toolStripOpenDataFolder");
+            this.toolStripOpenDataFolder.Text = "Open Data Folder";
             this.toolStripOpenDataFolder.Click += new System.EventHandler(this.openDataFolderToolStripMenuItem_Click);
             // 
             // toolStripMenuItem11
@@ -493,14 +492,14 @@ namespace BorderlessGaming.Forms
             resources.ApplyResources(this.toolStripToggleMouseCursorVisibility, "toolStripToggleMouseCursorVisibility");
             this.toolStripToggleMouseCursorVisibility.Name = "toolStripToggleMouseCursorVisibility";
             this.toolStripToggleMouseCursorVisibility.Text =
-                LanguageManager.Data("toolStripToggleMouseCursorVisibility");
+                "Toggle Mouse Cursor Visibility";
             this.toolStripToggleMouseCursorVisibility.Click += new System.EventHandler(this.toggleMouseCursorVisibilityToolStripMenuItem_Click);
             // 
             // toggleWindowsTaskbarVisibilityToolStripMenuItem
             // 
             resources.ApplyResources(this.toolStripToggleWindowsTaskbar, "toolStripToggleWindowsTaskbar");
             this.toolStripToggleWindowsTaskbar.Name = "toolStripToggleWindowsTaskbar";
-            this.toolStripToggleWindowsTaskbar.Text =  LanguageManager.Data("toolStripToggleWindowsTaskbar");
+            this.toolStripToggleWindowsTaskbar.Text =  "Toggle Windows Taskbar Visibility";
             this.toolStripToggleWindowsTaskbar.Click += new System.EventHandler(this.toggleWindowsTaskbarVisibilityToolStripMenuItem_Click);
             // 
             // toolStripMenuItem12
@@ -512,7 +511,7 @@ namespace BorderlessGaming.Forms
             // 
             resources.ApplyResources(this.toolStripFullApplicationRefresh, "toolStripFullApplicationRefresh");
             this.toolStripFullApplicationRefresh.Name = "toolStripFullApplicationRefresh";
-            this.toolStripFullApplicationRefresh.Text = LanguageManager.Data("toolStripFullApplicationRefresh");
+            this.toolStripFullApplicationRefresh.Text = "Full Application Refresh";
             this.toolStripFullApplicationRefresh.Click += new System.EventHandler(this.fullApplicationRefreshToolStripMenuItem_Click);
             // 
             // toolStripInfo
@@ -523,20 +522,20 @@ namespace BorderlessGaming.Forms
             this.toolStripRegexReference});
             this.toolStripInfo.Name = "toolStripInfo";
             this.toolStripInfo.Text =
-                LanguageManager.Data("toolStripInfo");
+                "Help";
             // 
             // usageGuideToolStripMenuItem
             // 
             resources.ApplyResources(this.toolStripUsageGuide, "toolStripUsageGuide");
             this.toolStripUsageGuide.Name = "toolStripUsageGuide";
-            this.toolStripUsageGuide.Text = LanguageManager.Data("toolStripUsageGuide");
+            this.toolStripUsageGuide.Text = "Usage Guide";
             this.toolStripUsageGuide.Click += new System.EventHandler(this.usageGuideToolStripMenuItem_Click);
             // 
             // toolStripRegexReference
             // 
             resources.ApplyResources(this.toolStripRegexReference, "toolStripRegexReference");
             this.toolStripRegexReference.Name = "toolStripRegexReference";
-            this.toolStripRegexReference.Text = LanguageManager.Data("toolStripRegexReference");
+            this.toolStripRegexReference.Text = "Regex Reference";
             this.toolStripRegexReference.Click += new System.EventHandler(this.toolStripRegexReference_Click);
             // 
             // tableLayoutPanel1
@@ -578,7 +577,7 @@ namespace BorderlessGaming.Forms
             // 
             resources.ApplyResources(this.statusLabel, "statusLabel");
             this.statusLabel.Name = "statusLabel";
-            this.statusLabel.Text = LanguageManager.Data("statusLabel");
+            this.statusLabel.Text = "Loading...";
             // 
             // MainWindow
             // 

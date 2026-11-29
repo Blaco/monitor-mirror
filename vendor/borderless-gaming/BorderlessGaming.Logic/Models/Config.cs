@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -7,7 +7,6 @@ using System.Windows.Forms;
 using BorderlessGaming.Logic.Core;
 using BorderlessGaming.Logic.System;
 using BorderlessGaming.Logic.Windows;
-using CommandLine;
 using ProtoBuf;
 
 
@@ -18,7 +17,6 @@ namespace BorderlessGaming.Logic.Models
     {
         public static Config Instance { get; set; }
 
-        public StartupOptions StartupOptions { get; set; } = new StartupOptions();
 
         [ProtoMember(1)]
         public List<Favorite> Favorites { get; set; } = new List<Favorite>();
@@ -37,7 +35,6 @@ namespace BorderlessGaming.Logic.Models
                 Security.SaveConfig(new Config());
             }
             Instance = Security.LoadConfigFile();
-            Parser.Default.ParseArguments(Environment.GetCommandLineArgs(), Instance.StartupOptions);
         }
 
         public static void Save()

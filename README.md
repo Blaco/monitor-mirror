@@ -39,7 +39,7 @@ It mirrors a desktop region or an entire monitor onto another display or a float
 
 ## Build
 
-Build the native host with MinGW-w64 C++17, such as **MSYS2 UCRT64**. Building the embedded Borderless Gaming 9.6.0 application also requires Visual Studio MSBuild with the .NET Framework 4.8 targeting pack. The first build restores its NuGet dependencies.
+Build the native host with MinGW-w64 C++17, such as **MSYS2 UCRT64**. Building the embedded Borderless Gaming 9.6.0 application also requires Visual Studio MSBuild with the .NET Framework 4.8 targeting pack. The first build restores protobuf-net from NuGet for Borderless Gaming settings.
 
 Install the compiler and resource tools in the MSYS2 UCRT64 terminal:
 

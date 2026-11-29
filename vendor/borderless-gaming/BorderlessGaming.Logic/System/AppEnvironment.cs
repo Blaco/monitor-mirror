@@ -6,7 +6,6 @@ namespace BorderlessGaming.Logic.System
     public static class AppEnvironment
     {
         public static string DataPath => Path.GetDirectoryName(Environment.GetEnvironmentVariable("AMM_HOST_EXE"));
-        public static string LanguagePath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Languages");
         public static string ConfigPath => Path.Combine(DataPath, "borderless.cfg");
 
         public static void MigrateConfig()

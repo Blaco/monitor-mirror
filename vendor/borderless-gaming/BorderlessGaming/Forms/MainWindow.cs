@@ -10,7 +10,6 @@ using BorderlessGaming.Logic.Extensions;
 using BorderlessGaming.Logic.Models;
 using BorderlessGaming.Logic.System;
 using BorderlessGaming.Logic.Windows;
-using BorderlessGaming.Properties;
 
 namespace BorderlessGaming.Forms
 {
@@ -137,8 +136,8 @@ namespace BorderlessGaming.Forms
         {
             if (Manipulation.MouseCursorIsHidden ||
                 MessageBox.Show(
-                    LanguageManager.Data("toggleMouseCursorVisibilityPrompt"),
-                    LanguageManager.Data("toggleMouseCursorVisibilityTitle"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                    "Do you really want to hide the mouse cursor?\\r\\n\\r\\nYou may have a difficult time finding the mouse again once it's hidden.\\r\\n\\r\\nIf you have enabled the global hotkey to toggle the mouse cursor visibility, you can press [Win + Scroll Lock] to toggle the mouse cursor on.\\r\\n\\r\\nAlso, exiting Borderless Gaming will immediately restore your mouse cursor.",
+                    "Really Hide Mouse Cursor?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
                     MessageBoxDefaultButton.Button2) == DialogResult.Yes)
             {
                 Manipulation.ToggleMouseCursorVisibility(this);
@@ -174,7 +173,7 @@ namespace BorderlessGaming.Forms
             {
                 this.PerformSafely(() => lstProcesses.Items.Add(process));
             }
-            this.PerformSafely(() => statusLabel.Text = $@"{LanguageManager.Data("moreOptionsLabel")} {DateTime.Now}");
+            this.PerformSafely(() => statusLabel.Text = $"Right-click for more options. Last updated {DateTime.Now}");
         }
 
         private async Task RefreshProcesses()
@@ -226,7 +225,7 @@ namespace BorderlessGaming.Forms
             }
 
             Native.SetWindowText(pd.WindowHandle,
-                InputText(LanguageManager.Data("setWindowTitleTitle"), LanguageManager.Data("setWindowTitlePrompt"),
+                InputText("Set Window Title", "Set the new window title text:",
                     Native.GetWindowTitle(pd.WindowHandle)));
         }
 
@@ -488,20 +487,20 @@ namespace BorderlessGaming.Forms
                 lstFavorites.Items.Remove(fav);
             });
             int.TryParse(
-InputText(LanguageManager.Data("adjustWindowBoundsTitle"),
-string.Format(LanguageManager.Data("adjustWindowBoundsPrompt"), LanguageManager.Data("adjustWindowBoundsLeft")), fav.OffsetL.ToString()),
+InputText("Adjust Window Bounds",
+string.Format("Pixel adjustment for the {0} window edge (0 pixels = no adjustment):", "left"), fav.OffsetL.ToString()),
 out int favOffsetL);
             int.TryParse(
-               InputText(LanguageManager.Data("adjustWindowBoundsTitle"),
-                   string.Format(LanguageManager.Data("adjustWindowBoundsPrompt"), LanguageManager.Data("adjustWindowBoundsRight")), fav.OffsetR.ToString()),
+               InputText("Adjust Window Bounds",
+                   string.Format("Pixel adjustment for the {0} window edge (0 pixels = no adjustment):", "right"), fav.OffsetR.ToString()),
                 out int favOffsetR);
             int.TryParse(
-                InputText(LanguageManager.Data("adjustWindowBoundsTitle"),
-                    string.Format(LanguageManager.Data("adjustWindowBoundsPrompt"), LanguageManager.Data("adjustWindowBoundsTop")), fav.OffsetT.ToString()),
+                InputText("Adjust Window Bounds",
+                    string.Format("Pixel adjustment for the {0} window edge (0 pixels = no adjustment):", "top"), fav.OffsetT.ToString()),
                 out int favOffsetT);
             int.TryParse(
-                InputText(LanguageManager.Data("adjustWindowBoundsTitle"),
-                    string.Format(LanguageManager.Data("adjustWindowBoundsPrompt"), LanguageManager.Data("adjustWindowBoundsBottom")), fav.OffsetB.ToString()),
+                InputText("Adjust Window Bounds",
+                    string.Format("Pixel adjustment for the {0} window edge (0 pixels = no adjustment):", "bottom"), fav.OffsetB.ToString()),
                 out int favOffsetB);
 
             fav.OffsetL = favOffsetL;
@@ -566,8 +565,8 @@ out int favOffsetL);
 
             var result =
                 MessageBox.Show(
-                   LanguageManager.Data("setWindowSizeMousePrompt"),
-                   LanguageManager.Data("setWindowSizeMouseTitle"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                   "Would you like to select the area using your mouse cursor?\\r\\n\\r\\nIf you answer No, you will be prompted for specific pixel dimensions.",
+                   "Select Area?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
 
             if (result == DialogResult.Cancel)
             {
@@ -597,15 +596,15 @@ out int favOffsetL);
             else // System.Windows.Forms.DialogResult.No
             {
                 int.TryParse(
-InputText(LanguageManager.Data("setWindowSizeTitle"), string.Format(LanguageManager.Data("setWindowSizePixelPrompt"), "X"),
+InputText("Set Window Size", string.Format("Pixel {0} location for the top left corner ({0} coordinate):", "X"),
 fav.PositionX.ToString()), out int favPositionX);
                 int.TryParse(
-                   InputText(LanguageManager.Data("setWindowSizeTitle"), string.Format(LanguageManager.Data("setWindowSizePixelPrompt"), "Y"),
+                   InputText("Set Window Size", string.Format("Pixel {0} location for the top left corner ({0} coordinate):", "Y"),
                         fav.PositionY.ToString()), out int favPositionY);
-                int.TryParse(InputText(LanguageManager.Data("setWindowSizeTitle"), LanguageManager.Data("setWindowSizeWidthPrompt"), fav.PositionW.ToString()),
+                int.TryParse(InputText("Set Window Size", "Window width (in pixels):", fav.PositionW.ToString()),
                     out int favPositionW);
                 int.TryParse(
-                    InputText(LanguageManager.Data("setWindowSizeTitle"), LanguageManager.Data("setWindowSizeHeightPrompt"), fav.PositionH.ToString()),
+                    InputText("Set Window Size", "Window height (in pixels):", fav.PositionH.ToString()),
                     out int favPositionH);
                 fav.PositionX = favPositionX;
                 fav.PositionH = favPositionH;
@@ -762,7 +761,7 @@ fav.PositionX.ToString()), out int favPositionX);
                 // add supersize Option
                 var superIndex = contextFavScreen.DropDownItems.Add(new ToolStripMenuItem
                 {
-                    Text = LanguageManager.Data("superSize"),
+                    Text = "SuperSize!",
                     CheckOnClick = true,
                     Checked = fav.FavScreen?.Equals(PRectangle.ToPRectangle(superSize)) ?? false
                 });
@@ -825,7 +824,7 @@ fav.PositionX.ToString()), out int favPositionX);
                 }
 
                 // add supersize Option
-                var superSizeItem = new ToolStripMenuItem(LanguageManager.Data("superSize"));
+                var superSizeItem = new ToolStripMenuItem("SuperSize!");
 
                 superSizeItem.Click += async (s, ea) => { await _watcher.RemoveBorder_ToSpecificRect(pd, superSize); };
 
@@ -871,25 +870,25 @@ fav.PositionX.ToString()), out int favPositionX);
         private void addSelectedItem_MouseHover(object sender, EventArgs e)
         {
             var ttTemp = new ToolTip();
-            ttTemp.SetToolTip((Control) sender, LanguageManager.Data("addFavorite"));
+            ttTemp.SetToolTip((Control) sender, "Adds the currently-selected application to your favorites list (by the window title).");
         }
 
         private void btnRemoveFavorite_MouseHover(object sender, EventArgs e)
         {
             var ttTemp = new ToolTip();
-            ttTemp.SetToolTip((Control) sender, LanguageManager.Data("removeFavorite"));
+            ttTemp.SetToolTip((Control) sender, "Removes the currently-selected favorite from the list.");
         }
 
         private void btnMakeBorderless_MouseHover(object sender, EventArgs e)
         {
             var ttTemp = new ToolTip();
-            ttTemp.SetToolTip((Control) sender, LanguageManager.Data("makeBorderless"));
+            ttTemp.SetToolTip((Control) sender, "Makes the currently-selected application borderless.");
         }
 
         private void btnRestoreWindow_MouseHover(object sender, EventArgs e)
         {
             var ttTemp = new ToolTip();
-            ttTemp.SetToolTip((Control) sender, LanguageManager.Data("restoreBorders"));
+            ttTemp.SetToolTip((Control) sender, "Attempts to restore a window back to its bordered state.");
         }
 
         #endregion

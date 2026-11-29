@@ -1,11 +1,8 @@
-﻿using BorderlessGaming.Logic.Core;
 using BorderlessGaming.Logic.Models;
 using BorderlessGaming.Logic.System.Utilities;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.IO.Compression;
-using System.Text;
 
 
 
@@ -24,7 +21,6 @@ namespace BorderlessGaming.Logic.System
                 ExceptionHandler.AddGlobalHandlers();
             }
             Config.Load();
-            LanguageManager.Load();
         }
 
         public static Rectangle GetContainingRectangle(Rectangle a, Rectangle b)
@@ -56,28 +52,5 @@ namespace BorderlessGaming.Logic.System
                 // ignored
             }
         }
-
-        public static void ExtractZipFile(string archiveFilenameIn, string password, string outFolder)
-        {
-            using (ZipArchive archive = ZipFile.Open(archiveFilenameIn, ZipArchiveMode.Read, Encoding.UTF8))
-            {
-                foreach (ZipArchiveEntry entry in archive.Entries)
-                {
-                    string destinationPath = Path.Combine(outFolder, entry.FullName);
-                    string destinationDirectory = Path.GetDirectoryName(destinationPath);
-
-                    if (!Directory.Exists(destinationDirectory))
-                    {
-                        Directory.CreateDirectory(destinationDirectory);
-                    }
-
-                    if (!string.IsNullOrEmpty(Path.GetFileName(destinationPath))) // Skip directories
-                    {
-                        entry.ExtractToFile(destinationPath, overwrite: true);
-                    }
-                }
-            }
-        }
-
     }
 }

@@ -18,9 +18,8 @@ function Write-Entry($name, $file) {
     $writer.Write($bytes)
 }
 try {
-    foreach ($file in Get-ChildItem $out -Recurse -File | Where-Object Extension -in '.exe','.config','.dll') {
+    foreach ($file in Get-ChildItem $out -File | Where-Object Extension -in '.exe','.config','.dll') {
         Write-Entry $file.FullName.Substring($out.Length+1) $file.FullName
     }
-    foreach ($file in Get-ChildItem "$src\Languages\*.lang") { Write-Entry "Languages\$($file.Name)" $file.FullName }
     Write-Entry 'LICENSE.txt' "$src\LICENSE"
 } finally { $writer.Dispose() }
