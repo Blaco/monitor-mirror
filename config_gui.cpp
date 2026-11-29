@@ -1503,7 +1503,7 @@ struct DisplayPicker {
 static INT_PTR CALLBACK DisplayPickerProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
     if (message==WM_INITDIALOG) {
         const auto& picker=*reinterpret_cast<const DisplayPicker*>(lp);
-        SetWindowTextW(hwnd,L"Choose the Setup display");
+        SetWindowTextW(hwnd,L"Active Monitor Mirror - Choose the Setup display");
         RECT client{}, window{};
         GetClientRect(hwnd,&client);
         GetWindowRect(hwnd,&window);
@@ -1632,7 +1632,7 @@ ConfigResult RunConfigDialog(MirrorConfig& cfg,
     }
     HMONITOR requested=g_pendingSetupDisplay.exchange(nullptr);
     POINT origin=setupOrigin(requested?requested:MonitorFromPoint(point,MONITOR_DEFAULTTONEAREST),W,H);
-    HWND hwnd = CreateWindowExW(WS_EX_APPWINDOW, L"MirrorCfgDialog", L"Mirror - Setup",
+    HWND hwnd = CreateWindowExW(WS_EX_APPWINDOW, L"MirrorCfgDialog", L"Active Monitor Mirror - Setup",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN, origin.x, origin.y, W, H, nullptr, nullptr, hInst, nullptr);
     if (!hwnd) return ConfigResult::Quit;
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)&st);
