@@ -867,7 +867,7 @@ static void addTray(HWND hwnd) {
     g_nid.uCallbackMessage = WM_TRAY;
     g_icon = makeTrayIcon(true);
     g_nid.hIcon = g_icon;
-    wcscpy(g_nid.szTip, L"Mirror: ON (left-click to disable)");
+    wcscpy(g_nid.szTip, L"Active Monitor Mirror: ON (left-click to disable)");
     Shell_NotifyIconW(NIM_ADD, &g_nid);
 }
 static void removeTray() {
@@ -880,7 +880,7 @@ static void updateTray(bool on) {
     g_icon = makeTrayIcon(on);
     g_nid.uFlags = NIF_ICON | NIF_TIP;
     g_nid.hIcon = g_icon;
-    wcscpy(g_nid.szTip, on ? L"Mirror: ON (left-click to disable)" : L"Mirror: OFF / waiting");
+    wcscpy(g_nid.szTip, on ? L"Active Monitor Mirror: ON (left-click to disable)" : L"Active Monitor Mirror: OFF / waiting");
     Shell_NotifyIconW(NIM_MODIFY, &g_nid);
     g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     if (old) DestroyIcon(old);
@@ -1142,7 +1142,7 @@ static LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         if (GetCursorPos(&point))
             anchor=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"",WS_POPUP,
                 point.x,point.y,1,1,hwnd,nullptr,g_hInst,nullptr);
-        MessageBoxW(anchor?anchor:hwnd,message->c_str(),L"Mirror - Performance diagnostics",MB_OK|MB_ICONINFORMATION);
+        MessageBoxW(anchor?anchor:hwnd,message->c_str(),L"Active Monitor Mirror - Performance diagnostics",MB_OK|MB_ICONINFORMATION);
         if (anchor) DestroyWindow(anchor);
         delete message; g_diagnosticsOpen=false; wakeRenderer(); return 0;
     }
@@ -1192,9 +1192,9 @@ static bool buildPipeline(Mirror& m, const MirrorConfig& requested, std::wstring
         w.style=WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN; w.ex=WS_EX_APPWINDOW;
         RECT rc{0,0,effective.target.w,effective.target.h}; AdjustWindowRectEx(&rc,w.style,FALSE,w.ex);
         w.x=tm.rect.left+effective.target.x+rc.left; w.y=tm.rect.top+effective.target.y+rc.top;
-        w.w=rc.right-rc.left; w.h=rc.bottom-rc.top; w.title=L"Mirror";
+        w.w=rc.right-rc.left; w.h=rc.bottom-rc.top; w.title=L"Active Monitor Mirror";
     } else {
-        w.style=WS_POPUP; w.ex=WS_EX_TOPMOST|WS_EX_NOREDIRECTIONBITMAP; w.title=L"Mirror";
+        w.style=WS_POPUP; w.ex=WS_EX_TOPMOST|WS_EX_NOREDIRECTIONBITMAP; w.title=L"Active Monitor Mirror";
         w.x=tm.rect.left+(effective.cover?0:effective.target.x); w.y=tm.rect.top+(effective.cover?0:effective.target.y);
         w.w=effective.cover?tm.w():effective.target.w; w.h=effective.cover?tm.h():effective.target.h;
     }
