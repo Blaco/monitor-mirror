@@ -28,7 +28,7 @@ It mirrors a desktop region or an entire monitor onto another display or a float
 - ⚡ **Native GPU mirroring** — Direct3D 11 and DXGI Desktop Duplication with GPU scaling and no video encoding.
 - 🖥️ **Fixed source or Follow Mouse** — mirror a selected monitor region, or automatically mirror whichever non-target display contains the cursor.
 - 🔍 **Magnifier tab** — magnify a configurable area around the cursor on the mirrored output, using the original source texture for better readability after downscaling.
-- **Borderless Gaming tab** lets you make application windows borderless, choose a destination display, and configure favorites from Setup or the tray.
+- 🎮 **Borderless Gaming tab** lets you make application windows borderless, choose a destination display, and configure favorites from Setup or the tray.
 - 🪟 **Floating window mode** — mirror into a movable, resizable window instead of a dedicated output display.
 - 🧷 **Target monitor guardrails** — optionally keep the cursor and normal application windows off the mirror monitor while mirroring is active.
 - 🎚️ **Display controls** — FPS limit, V-Sync, low latency mode, cursor visibility, rotation, Flip X / Flip Y, and black background.
