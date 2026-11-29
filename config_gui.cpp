@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <utility>
 #include <initializer_list>
+#include <atomic>
 
 // ---- control ids -----------------------------------------------------------
 enum {
@@ -39,6 +40,14 @@ enum {
 static_assert(ID_GUARD_WINDOWS < ID_SAVE, "Control ID ranges must not overlap");
 static_assert(ID_MAG_FEATHER < ID_MAG_W_EDIT, "Magnifier control IDs must not overlap");
 static const UINT WM_CANVAS_CHANGED = WM_APP + 20;   // wParam: 0=source, 1=target
+static const UINT WM_SETUP_DISPLAY = WM_APP + 21;
+static std::atomic<HWND> g_setupWindow{nullptr};
+static std::atomic<HMONITOR> g_pendingSetupDisplay{nullptr};
+
+void RequestSetupDisplay(HMONITOR monitor) {
+    g_pendingSetupDisplay=monitor;
+    if (HWND hwnd=g_setupWindow.load()) PostMessageW(hwnd,WM_SETUP_DISPLAY,0,0);
+}
 
 // shared fonts / brushes (created in RunConfigDialog)
 static HFONT  g_font = nullptr, g_hdrFont = nullptr, g_titleFont = nullptr, g_subFont = nullptr, g_btnFont = nullptr;
@@ -945,7 +954,7 @@ static void createOptionTooltips(HWND hwnd, DlgState* s, HINSTANCE hi) {
     add(s->hFlipV, L"Flip the mirrored image top to bottom. Fixed-source mode only.");
     add(s->hWindowed, L"Use a movable, resizable mirror window instead of a dedicated mirror display. Cursor confinement and window protection are inactive in this mode. Fixed-source mode only.");
     add(s->hLog, L"Write diagnostic information to mirror.log next to mirror.exe. Useful for troubleshooting; leave off for normal use.");
-    add(s->hLockCursor, L"Keep the cursor off the target monitor when the mirror covers only part of it. Full-display mirrors lock the cursor automatically. Pausing gives you access to the target.");
+    add(s->hLockCursor, L"Keep the cursor off the target monitor when the mirror covers only part of it. Hold Right Shift to reach the last pixel of a source. Pause to access the target.");
     add(s->hMagEnable,L"Enable a local lens on the mirrored image only. The working monitor and actual pointer are unchanged.");
     add(s->hMagMode,L"Toggle with a hotkey, show while holding it, or always show the lens while the pointer is in the captured area.");
     add(s->hMagShape,L"Choose ellipse, rectangle, or rounded rectangle. Equal width and height produce a circle or square.");
@@ -1136,7 +1145,7 @@ static void createControls(HWND hwnd, DlgState* s, HINSTANCE hi, const std::wstr
     s->hWindowed=makeCheck(hwnd,hi,ID_WINDOWED,L"Floating window",dx,oy+40,196,24);
     s->hLog=makeCheck(hwnd,hi,ID_LOG,L"Log to file",dx+210,oy+40,190,24);
     s->hLockCursor=makeCheck(hwnd,hi,ID_LOCK_CURSOR,L"Lock cursor to active screens",dx,oy+72,innerW,24);
-    s->hAutomaticCursorLock=makeLabel(hwnd,hi,L"Cursor lock is automatic",dx,oy+72,innerW,24);
+    s->hAutomaticCursorLock=makeLabel(hwnd,hi,L"Automatic cursor lock · Right Shift reaches the edge",dx,oy+72,innerW,24);
     ShowWindow(s->hAutomaticCursorLock,SW_HIDE);
     s->hGuardWindows=makeCheck(hwnd,hi,ID_GUARD_WINDOWS,L"Keep windows off mirror monitor",dx,oy+104,innerW,24);
 
@@ -1213,6 +1222,25 @@ static void createControls(HWND hwnd, DlgState* s, HINSTANCE hi, const std::wstr
     // subclass the owner-drawn buttons for hover feedback
     for (int id : { ID_SAVE, ID_IMPORT, ID_EXPORT, ID_REFRESH, ID_IDENTIFY, ID_QUIT })
         SetWindowSubclass(GetDlgItem(hwnd, id), BtnSub, 1, (DWORD_PTR)s);
+}
+
+static POINT setupOrigin(HMONITOR monitor,int width,int height) {
+    MONITORINFO info{};
+    info.cbSize=sizeof(info);
+    RECT work{0,0,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN)};
+    if (GetMonitorInfoW(monitor,&info)) work=info.rcWork;
+    return {work.left+std::max(0L,(work.right-work.left-width)/2),
+            work.top+std::max(0L,(work.bottom-work.top-height)/2)};
+}
+
+static void moveSetup(HWND hwnd,HMONITOR monitor) {
+    if (IsIconic(hwnd)) ShowWindow(hwnd,SW_RESTORE);
+    RECT bounds{};
+    if (GetWindowRect(hwnd,&bounds)) {
+        POINT origin=setupOrigin(monitor,bounds.right-bounds.left,bounds.bottom-bounds.top);
+        SetWindowPos(hwnd,nullptr,origin.x,origin.y,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+    }
+    SetForegroundWindow(hwnd);
 }
 
 static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp){
@@ -1422,6 +1450,12 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp){
     case WM_DISPLAYCHANGE:
         if (s) hideIdentify(hwnd, s);
         break;
+    case WM_SETUP_DISPLAY:
+        if (HMONITOR monitor=g_pendingSetupDisplay.exchange(nullptr)) moveSetup(hwnd,monitor);
+        return 0;
+    case WM_NCDESTROY:
+        if (g_setupWindow==hwnd) g_setupWindow=nullptr;
+        break;
     case WM_CLOSE:
         if (s){ s->result = ConfigResult::Quit; s->done = true; }
         DestroyWindow(hwnd);
@@ -1572,13 +1606,10 @@ ConfigResult RunConfigDialog(MirrorConfig& cfg,
             point={mons[i].rect.left+mons[i].w()/2,mons[i].rect.top+mons[i].h()/2}; break;
         }
     }
-    MONITORINFO mi{}; mi.cbSize=sizeof(mi);
-    RECT work{0,0,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN)};
-    if (GetMonitorInfoW(MonitorFromPoint(point,MONITOR_DEFAULTTONEAREST),&mi)) work=mi.rcWork;
-    int sx=work.left+std::max(0,(int)(work.right-work.left-W)/2);
-    int sy=work.top+std::max(0,(int)(work.bottom-work.top-H)/2);
+    HMONITOR requested=g_pendingSetupDisplay.exchange(nullptr);
+    POINT origin=setupOrigin(requested?requested:MonitorFromPoint(point,MONITOR_DEFAULTTONEAREST),W,H);
     HWND hwnd = CreateWindowExW(WS_EX_APPWINDOW, L"MirrorCfgDialog", L"Mirror - Setup",
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN, sx, sy, W, H, nullptr, nullptr, hInst, nullptr);
+        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN, origin.x, origin.y, W, H, nullptr, nullptr, hInst, nullptr);
     if (!hwnd) return ConfigResult::Quit;
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)&st);
 
@@ -1591,9 +1622,12 @@ ConfigResult RunConfigDialog(MirrorConfig& cfg,
     controlsFromConfig(&st, cfg);
     applyTheme(hwnd);
 
+    g_setupWindow=hwnd;
+    HMONITOR latest=g_pendingSetupDisplay.exchange(nullptr);
+    if (latest) moveSetup(hwnd,latest);
     ShowWindow(hwnd, SW_SHOW);
     SetForegroundWindow(hwnd);
-    if (chosen>=0) {
+    if (chosen>=0 && !requested && !latest) {
         POINT cursor{};
         if (GetCursorPos(&cursor) && !PtInRect(&mons[chosen].rect,cursor)) SetCursorPos(point.x,point.y);
     }

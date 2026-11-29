@@ -33,7 +33,7 @@ It mirrors a desktop region or an entire monitor onto another display or a float
 - 🎚️ **Display controls** — FPS limit, V-Sync, low latency mode, cursor visibility, rotation, Flip X / Flip Y, and black background.
 - 🪪 **Monitor identification** — identify monitors from the setup window and save selections using hardware identifiers where available.
 - 🌗 **Windows theme-aware UI** — setup window follows the active Windows light/dark theme and accent color.
-- 📌 **Tray operation** — pause/resume from the tray, reopen setup, and view performance diagnostics. A replacement launch asks where to open Setup before closing the running copy. Mirroring stays paused until **Save & Start** or until enabled from the tray.
+- 📌 **Tray operation** — pause/resume, open or move Setup to the pointer's display, and view performance diagnostics. A replacement launch asks where to open Setup before closing the running copy. Mirroring stays paused until **Save & Start** or until enabled from the tray.
 
 ---
 
@@ -65,7 +65,7 @@ This produces `mirror.exe`. The first launch opens the setup window.
 | **Show cursor** | Draw the mouse pointer on the mirrored output. |
 | **Black background** | Fill unused parts of the target region with black in fixed-source mode. |
 | **Rotation / Flip X / Flip Y** | Control mirrored image orientation in fixed-source mode. |
-| **Lock cursor to active screens** | Optional for a partial mirror. Full-display mirroring excludes the target automatically and keeps the cursor image clear of shared display edges. Pause to use the target desktop. Floating mirrors leave the cursor unrestricted. |
+| **Lock cursor to active screens** | Automatic for full-display mirrors and optional for partial mirrors. The lock leaves room for the visible cursor image. Hold **Right Shift** to reach the last source pixel. Pause to use the target desktop. Floating mirrors leave the cursor unrestricted. |
 | **Keep windows off mirror monitor** | Relocate ordinary application windows away from the mirror monitor. |
 | **Floating window** | Show the mirror in a separate window instead of on a dedicated target monitor. |
 | **Log to file** | Write diagnostic output to `mirror.log`. |

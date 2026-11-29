@@ -31,3 +31,4 @@ ConfigResult RunConfigDialog(MirrorConfig& cfg,
                              const std::wstring& defaultPath, bool live = false,
                              const RegionCfg* setupDisplay = nullptr);
 int ChooseSetupDisplay(const std::vector<MonitorInfo>& mons,int selected,int promptDisplay);
+void RequestSetupDisplay(HMONITOR monitor);

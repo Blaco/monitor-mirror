@@ -9,6 +9,12 @@ struct CursorReach {
     LONG left, top, right, bottom;
 };
 
+inline CursorReach CursorReachFromPixels(const RECT& pixels,POINT hotspot) {
+    if (IsRectEmpty(&pixels)) return {};
+    return {std::max(0L,hotspot.x-pixels.left),std::max(0L,hotspot.y-pixels.top),
+            std::max(0L,pixels.right-1-hotspot.x),std::max(0L,pixels.bottom-1-hotspot.y)};
+}
+
 inline RECT CursorExclusion(const RECT& target,const CursorReach& reach) {
     return {target.left-reach.right,target.top-reach.bottom,
             target.right+reach.left,target.bottom+reach.top};

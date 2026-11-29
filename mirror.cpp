@@ -77,7 +77,7 @@ static HICON       g_icon = nullptr;
 static std::atomic<bool> g_enabled{true};
 static std::atomic<bool> g_running{true};
 static std::atomic<bool> g_reconfigure{false};   // rebuild pipeline (display change / edit-save)
-static std::atomic<bool> g_showConfig{false};   // open the setup dialog next loop iteration
+static std::atomic<HMONITOR> g_setupRequest{nullptr};
 static bool        g_trayAdded   = false;
 static std::atomic<unsigned long> g_resize{0};
 static HWND g_controller = nullptr; // stable, UI-thread-owned tray window
@@ -907,10 +907,60 @@ static HANDLE g_cursorStop = nullptr, g_cursorThread = nullptr;
 static RECT g_cursorTarget{}, g_cursorBounds{};
 static std::vector<RECT> g_cursorSources;
 
+static bool visibleCursorPixels(HCURSOR shape,LONG width,LONG height,RECT& visible) {
+    if (width>1024 || height>1024) return false;
+    HDC dc=CreateCompatibleDC(nullptr);
+    if (!dc) return false;
+    BITMAPINFO layout{};
+    layout.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+    layout.bmiHeader.biWidth=width*2;
+    layout.bmiHeader.biHeight=-height;
+    layout.bmiHeader.biPlanes=1;
+    layout.bmiHeader.biBitCount=32;
+    layout.bmiHeader.biCompression=BI_RGB;
+    void* bits=nullptr;
+    HBITMAP bitmap=CreateDIBSection(dc,&layout,DIB_RGB_COLORS,&bits,nullptr,0);
+    HGDIOBJ previous=bitmap && bits?SelectObject(dc,bitmap):nullptr;
+    bool measured=false;
+    if (previous && previous!=HGDI_ERROR) {
+        auto* pixels=static_cast<DWORD*>(bits);
+        for (LONG y=0;y<height;++y) {
+            auto* row=pixels+y*width*2;
+            std::fill_n(row,width,0xff000000);
+            std::fill_n(row+width,width,0xffffffff);
+        }
+        // Drawing on two backgrounds also detects legacy cursors that invert
+        // pixels instead of using alpha transparency.
+        measured=DrawIconEx(dc,0,0,shape,width,height,0,nullptr,DI_NORMAL|DI_NOMIRROR) &&
+                 DrawIconEx(dc,width,0,shape,width,height,0,nullptr,DI_NORMAL|DI_NOMIRROR) &&
+                 GdiFlush();
+        if (measured) {
+            visible={width,height,0,0};
+            for (LONG y=0;y<height;++y) {
+                const auto* row=pixels+y*width*2;
+                for (LONG x=0;x<width;++x) {
+                    if ((row[x]&0xffffff)==0 && (row[x+width]&0xffffff)==0xffffff) continue;
+                    visible.left=std::min(visible.left,x);
+                    visible.top=std::min(visible.top,y);
+                    visible.right=std::max(visible.right,x+1);
+                    visible.bottom=std::max(visible.bottom,y+1);
+                }
+            }
+        }
+        SelectObject(dc,previous);
+    }
+    if (bitmap) DeleteObject(bitmap);
+    DeleteDC(dc);
+    return measured;
+}
+
 struct CursorReachCache {
     HCURSOR shape=nullptr;
     CursorReach reach{};
     CursorReach read() {
+        // Right Shift allows the hotspot to reach the full source edge.
+        // The target itself is still excluded.
+        if (GetAsyncKeyState(VK_RSHIFT)&0x8000) return {};
         CURSORINFO info{};
         info.cbSize=sizeof(info);
         if (GetCursorInfo(&info) && info.hCursor) {
@@ -930,7 +980,9 @@ struct CursorReachCache {
             if (w>0 && h>0) {
                 LONG x=std::min(static_cast<LONG>(icon.xHotspot),w-1);
                 LONG y=std::min(static_cast<LONG>(icon.yHotspot),h-1);
-                reach={x,y,w-1-x,h-1-y};
+                RECT visible{0,0,w,h};
+                visibleCursorPixels(shape,w,h,visible);
+                reach=CursorReachFromPixels(visible,{x,y});
             }
         }
         if (icon.hbmColor) DeleteObject(icon.hbmColor);
@@ -1063,7 +1115,12 @@ static LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         return 0;
     case WM_COMMAND:
         if (LOWORD(wp)==IDM_TOGGLE) setEnabled(!g_enabled);
-        else if (LOWORD(wp)==IDM_EDIT) { g_showConfig=true; wakeRenderer(); }
+        else if (LOWORD(wp)==IDM_EDIT) {
+            POINT point{};
+            g_setupRequest=GetCursorPos(&point)?MonitorFromPoint(point,MONITOR_DEFAULTTONEAREST):
+                MonitorFromWindow(hwnd,MONITOR_DEFAULTTOPRIMARY);
+            wakeRenderer();
+        }
         else if (LOWORD(wp)==IDM_DIAGNOSTICS) { g_diagnostics=true; wakeRenderer(); }
         else if (LOWORD(wp)==IDM_QUIT) { g_running=false; wakeRenderer(); }
         return 0;
@@ -1154,7 +1211,20 @@ static bool buildPipeline(Mirror& m, const MirrorConfig& requested, std::wstring
     g_resize=0;
     return true;
 }
-static void launchSetup(const std::wstring& banner=L"",const RegionCfg* setupDisplay=nullptr) {
+static HMONITOR visibleSetupDisplay(HMONITOR requested,int source) {
+    int target=ResolveMonitor(g_monitors,g_cfg.target);
+    if (target<0 || requested!=MonitorFromRect(&g_monitors[target].rect,MONITOR_DEFAULTTONULL))
+        return requested;
+    if (source>=0 && source!=target && source<(int)g_monitors.size())
+        return MonitorFromRect(&g_monitors[source].rect,MONITOR_DEFAULTTONEAREST);
+    for (int i=0;i<(int)g_monitors.size();++i)
+        if (i!=target) return MonitorFromRect(&g_monitors[i].rect,MONITOR_DEFAULTTONEAREST);
+    return requested;
+}
+
+static void launchSetup(const std::wstring& banner=L"",const RegionCfg* setupDisplay=nullptr,
+                        HMONITOR requested=nullptr) {
+    if (requested || !g_setupThread) RequestSetupDisplay(requested);
     if (g_setupThread) return;
     g_liveSetup.edited=g_cfg; g_liveSetup.monitors=EnumMonitors(); g_liveSetup.path=g_cfgPath;
     g_liveSetup.instance=g_hInst; g_liveSetup.result=ConfigResult::Quit;
@@ -1192,7 +1262,6 @@ static DWORD WINAPI renderWorker(LPVOID) {
     unsigned long long prevPresents=0, prevCopies=0;
     double presentRate=0, copyRate=0;
     while (g_running) {
-        if (g_showConfig.exchange(false)) launchSetup();
         if (g_setupThread && WaitForSingleObject(g_setupThread,0)==WAIT_OBJECT_0) {
             CloseHandle(g_setupThread); g_setupThread=nullptr;
             if (g_liveSetup.result==ConfigResult::Save) {
@@ -1226,6 +1295,10 @@ static DWORD WINAPI renderWorker(LPVOID) {
             } else if (firstPrompt && !configured) { g_running=false; break; }
             else replacementSetup=false;
             firstPrompt=!configured;
+        }
+        if (HMONITOR requested=g_setupRequest.exchange(nullptr)) {
+            if (ready && g_enabled && !m.windowed) requested=visibleSetupDisplay(requested,m.activeSource);
+            launchSetup(L"",nullptr,requested);
         }
         bool displayChanged=g_reconfigure.exchange(false);
         if (displayChanged && configured) { destroyPipeline(m); ready=false; appliedEnabled=false; showMirror(false); retryAt=GetTickCount64()+250; }
