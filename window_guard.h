@@ -67,8 +67,11 @@ class WindowGuard {
         LONG y = std::clamp(to.top+(r.top-from.top), to.top, to.top+std::max(0L,ah-h));
         return {x,y,x+w,y+h};
     }
+    bool intentionalPlacement(HWND w) const {
+        return GetPropW(w,L"AMM.BorderlessDisplay")==target_;
+    }
     void moveWindow(HWND w) {
-        if (stopping() || w == mirror_ || !IsWindowVisible(w)) return;
+        if (stopping() || w == mirror_ || !IsWindowVisible(w) || intentionalPlacement(w)) return;
         LONG_PTR style = GetWindowLongPtrW(w, GWL_STYLE), ex = GetWindowLongPtrW(w, GWL_EXSTYLE);
         if ((style & WS_CHILD) || (ex & WS_EX_NOACTIVATE) || shellWindow(w)) return;
         // Skip transient tool windows, but retain captioned tools and dialogs.
@@ -100,7 +103,7 @@ class WindowGuard {
             wp.rcNormalPosition = r;
             wp.ptMinPosition = {-1,-1}; wp.ptMaxPosition = {-1,-1};
             wp.flags = (wp.flags & WPF_RESTORETOMAXIMIZED) | WPF_ASYNCWINDOWPLACEMENT;
-            if (stopping()) return;
+            if (stopping() || intentionalPlacement(w)) return;
             attempts_[w] = now;
             SetWindowPlacement(w, &wp);
         } else {
@@ -109,7 +112,7 @@ class WindowGuard {
             RECT dest = relocate(r, from.rcWork, to.rcWork, resizable);
             UINT flags = SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
             if (dest.right-dest.left == r.right-r.left && dest.bottom-dest.top == r.bottom-r.top) flags |= SWP_NOSIZE;
-            if (stopping()) return;
+            if (stopping() || intentionalPlacement(w)) return;
             attempts_[w] = now;
             SetWindowPos(w, nullptr, dest.left, dest.top, dest.right-dest.left, dest.bottom-dest.top, flags);
         }

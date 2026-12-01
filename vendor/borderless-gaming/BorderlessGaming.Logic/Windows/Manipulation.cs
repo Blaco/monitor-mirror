@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -30,12 +30,31 @@ namespace BorderlessGaming.Logic.Windows
         /// <summary>
         ///     remove the menu, resize the window, remove border, and maximize
         /// </summary>
+        private const string IntentionalDisplayProperty = "AMM.BorderlessDisplay";
+
+        [global::System.Runtime.InteropServices.DllImport("user32", CharSet = global::System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern bool SetProp(IntPtr window, string property, IntPtr value);
+
+        [global::System.Runtime.InteropServices.DllImport("user32", CharSet = global::System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern IntPtr RemoveProp(IntPtr window, string property);
+
+        [global::System.Runtime.InteropServices.DllImport("user32")]
+        private static extern IntPtr MonitorFromPoint(Point point, uint flags);
+
         public static async Task MakeWindowBorderless(ProcessDetails processDetails, Form frmMain, IntPtr targetWindow,
-            Rectangle targetFrame, Favorite favDetails)
+            Rectangle targetFrame, Favorite favDetails, bool explicitPlacement = false)
         {
+            if (targetWindow == IntPtr.Zero || processDetails?.WindowHandle != targetWindow) return;
+            if ((explicitPlacement || favDetails.FavScreen != null) && favDetails.Size != FavoriteSize.NoChange &&
+                targetFrame.Width > 0 && targetFrame.Height > 0)
+            {
+                var point = new Point(targetFrame.Left + targetFrame.Width / 2, targetFrame.Top + targetFrame.Height / 2);
+                var monitor = MonitorFromPoint(point, 0);
+                if (monitor != IntPtr.Zero) SetProp(targetWindow, IntentionalDisplayProperty, monitor);
+            }
             if (NeedsDelay(targetWindow))
             {
-                await MakeWindowBorderlessDelayed(processDetails, frmMain, targetWindow, targetFrame, favDetails);
+                await MakeWindowBorderlessDelayed(processDetails, frmMain, targetWindow, targetFrame, favDetails, explicitPlacement);
             }
             else
             {
@@ -47,7 +66,7 @@ namespace BorderlessGaming.Logic.Windows
                 // Failsafe to prevent rapid switching, but also allow a few changes to the window handle (to be persistent)
                 if (processDetails != null)
                 {
-                    if (processDetails.MadeBorderless)
+                    if (!explicitPlacement && processDetails.MadeBorderless)
                     {
                         if (processDetails.MadeBorderlessAttempts > 3 || ! await processDetails.WindowHasTargetableStyles())
                         {
@@ -93,9 +112,9 @@ namespace BorderlessGaming.Logic.Windows
                     );
 
                 // Should have process details by now
-                if (processDetails != null)
+                if (processDetails != null && !processDetails.MadeBorderless)
                 {
-                    // Save original details on this window so that we have a chance at undoing the process
+                    // Save original details so Restore returns to the initial window position.
                     processDetails.OriginalStyleFlagsStandard = styleCurrentWindowStandard;
                     processDetails.OriginalStyleFlagsExtended = styleCurrentWindowExtended;
                     Native.Rect rectTemp;
@@ -212,7 +231,7 @@ namespace BorderlessGaming.Logic.Windows
         }
 
         private static async Task MakeWindowBorderlessDelayed(ProcessDetails processDetails, Form frmMain,
-            IntPtr targetWindow, Rectangle targetFrame, Favorite favDetails)
+            IntPtr targetWindow, Rectangle targetFrame, Favorite favDetails, bool explicitPlacement = false)
         {
             // Automatically match a window to favorite details, if that information is available.
             // Note: if one is not available, the default settings will be used as a new Favorite() object.
@@ -222,7 +241,7 @@ namespace BorderlessGaming.Logic.Windows
             // Failsafe to prevent rapid switching, but also allow a few changes to the window handle (to be persistent)
             if (processDetails != null)
             {
-                if (processDetails.MadeBorderless)
+                if (!explicitPlacement && processDetails.MadeBorderless)
                 {
                     if (processDetails.MadeBorderlessAttempts > 3 || ! await processDetails.WindowHasTargetableStyles())
                     {
@@ -269,9 +288,9 @@ namespace BorderlessGaming.Logic.Windows
                 );
 
             // Should have process details by now
-            if (processDetails != null)
+            if (processDetails != null && !processDetails.MadeBorderless)
             {
-                // Save original details on this window so that we have a chance at undoing the process
+                // Save original details so Restore returns to the initial window position.
                 processDetails.OriginalStyleFlagsStandard = styleCurrentWindowStandard;
                 processDetails.OriginalStyleFlagsExtended = styleCurrentWindowExtended;
                 Native.GetWindowRect(processDetails.WindowHandle, out Native.Rect rect_temp);
@@ -372,6 +391,13 @@ namespace BorderlessGaming.Logic.Windows
                 Native.SetWindowLong(targetWindow, WindowLongIndex.Style, styleNewWindowStandard);
                 Native.SetWindowLong(targetWindow, WindowLongIndex.ExtendedStyle, styleNewWindowExtended);
             }, 4);
+            if (explicitPlacement && processDetails?.WindowHandle == targetWindow)
+            {
+                // Engines can reset the window bounds while the delayed style change is pending.
+                Native.SetWindowPos(targetWindow, 0, targetFrame.X, targetFrame.Y,
+                    targetFrame.Width, targetFrame.Height,
+                    SetWindowPosFlags.FrameChanged | SetWindowPosFlags.ShowWindow | SetWindowPosFlags.NoOwnerZOrder);
+            }
         }
 
 
@@ -400,6 +426,7 @@ namespace BorderlessGaming.Logic.Windows
                 return;
             }
 
+            RemoveProp(pd.WindowHandle, IntentionalDisplayProperty);
             Native.SetWindowLong(pd.WindowHandle, WindowLongIndex.Style, pd.OriginalStyleFlagsStandard);
             Native.SetWindowLong(pd.WindowHandle, WindowLongIndex.ExtendedStyle, pd.OriginalStyleFlagsExtended);
             Native.SetWindowPos(pd.WindowHandle, IntPtr.Zero, pd.OriginalLocation.X, pd.OriginalLocation.Y,

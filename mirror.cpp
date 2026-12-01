@@ -1103,6 +1103,9 @@ static LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
     switch (msg) {
     case WM_TIMER: BorderlessHost::Poll(); return 0;
     case BorderlessHost::RetryMessage: BorderlessHost::Retry(); return 0;
+    case BorderlessHost::PauseForPlacementMessage:
+        if ((HANDLE)wp==GetPropW(hwnd,BorderlessHost::ReservedDisplayProperty)) setEnabled(false);
+        return 0;
     case WM_MAG_HOTKEY_CONFIG:
         UnregisterHotKey(hwnd,ID_MAG_HOTKEY);
         g_lensToggled=false;
@@ -1265,6 +1268,7 @@ static DWORD WINAPI renderWorker(LPVOID) {
     ULONGLONG sampleAt=GetTickCount64();
     unsigned long long prevPresents=0, prevCopies=0;
     double presentRate=0, copyRate=0;
+    HMONITOR reservedDisplay=nullptr;
     while (g_running) {
         if (g_setupThread && WaitForSingleObject(g_setupThread,0)==WAIT_OBJECT_0) {
             CloseHandle(g_setupThread); g_setupThread=nullptr;
@@ -1373,6 +1377,12 @@ static DWORD WINAPI renderWorker(LPVOID) {
             MirrorOccupiesDisplay(g_cfg.followMouse,g_cfg.windowed,g_cfg.cover,targetArea,targetMonitor))) {
             if (!startMouseLock() && !lockWarned) { notice(L"Cursor confinement is unavailable; mirroring continues."); lockWarned=true; }
         } else stopMouseLock();
+        HMONITOR reserved=targetMonitor?MonitorFromRect(&targetMonitor->rect,MONITOR_DEFAULTTONULL):nullptr;
+        if (reserved!=reservedDisplay) {
+            if (reserved) SetPropW(g_controller,BorderlessHost::ReservedDisplayProperty,reserved);
+            else RemovePropW(g_controller,BorderlessHost::ReservedDisplayProperty);
+            reservedDisplay=reserved;
+        }
         unsigned long size=g_resize.exchange(0);
         if (ready && m.windowed && LOWORD(size)>=16 && HIWORD(size)>=16 && !m.resize(LOWORD(size),HIWORD(size))) m.lastError=E_FAIL;
         if (active && SUCCEEDED(m.lastError)) {

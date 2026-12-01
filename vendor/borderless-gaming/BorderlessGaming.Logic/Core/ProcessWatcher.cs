@@ -122,7 +122,8 @@ namespace BorderlessGaming.Logic.Core
             }
 
             var pd = FromHandle(hWnd);
-            await Manipulation.MakeWindowBorderless(pd, _form, hWnd, screen.Bounds, favDetails ?? Favorite.FromWindow(pd));
+            if (pd == null) return;
+            await Manipulation.MakeWindowBorderless(pd, _form, hWnd, screen.Bounds, favDetails ?? Favorite.FromWindow(pd), explicitPlacement: favDetails == null);
         }
 
         /// <summary>
@@ -138,7 +139,8 @@ namespace BorderlessGaming.Logic.Core
                 task.Wait(TimeSpan.FromSeconds(10));
             }
             var pd = FromHandle(hWnd);
-            await Manipulation.MakeWindowBorderless(pd, _form, hWnd, targetFrame, favDetails ?? Favorite.FromWindow(pd));
+            if (pd == null) return;
+            await Manipulation.MakeWindowBorderless(pd, _form, hWnd, targetFrame, favDetails ?? Favorite.FromWindow(pd), explicitPlacement: favDetails == null);
         }
 
         /// <summary>

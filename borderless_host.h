@@ -4,6 +4,8 @@
 namespace BorderlessHost {
 constexpr UINT OpenTab = 4100;
 constexpr UINT RetryMessage = WM_APP + 77;
+constexpr UINT PauseForPlacementMessage = WM_APP + 79;
+constexpr wchar_t ReservedDisplayProperty[] = L"AMM.ReservedDisplay";
 void Start(HWND controller);
 void Stop();
 void Poll();

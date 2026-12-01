@@ -810,7 +810,7 @@ fav.PositionX.ToString()), out int favPositionX);
                     var label = MonitorMenuLabel(screen, labels);
 
                     var tsi = new ToolStripMenuItem(label);
-                    tsi.Click += async (s, ea) => { await _watcher.RemoveBorder_ToSpecificScreen(pd, screen); };
+                    tsi.Click += async (s, ea) => { await MoveWindowToDisplay(pd, screen, this); };
 
                     contextBorderlessOn.DropDownItems.Add(tsi);
                 }
