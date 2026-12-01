@@ -18,8 +18,8 @@ function Write-Entry($name, $file) {
     $writer.Write($bytes)
 }
 try {
-    foreach ($file in Get-ChildItem $out -File | Where-Object Extension -in '.exe','.config','.dll') {
-        Write-Entry $file.FullName.Substring($out.Length+1) $file.FullName
+    foreach ($name in 'BorderlessGaming.exe','BorderlessGaming.exe.config','BorderlessGaming.Logic.dll','protobuf-net.dll') {
+        Write-Entry $name (Join-Path $out $name)
     }
     Write-Entry 'LICENSE.txt' "$src\LICENSE"
 } finally { $writer.Dispose() }
