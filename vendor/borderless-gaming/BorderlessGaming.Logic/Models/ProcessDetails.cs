@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
@@ -11,7 +11,7 @@ namespace BorderlessGaming.Logic.Models
     public class ProcessDetails
     {
         //public string WindowClass = ""; // note: this isn't used, currently
-        private IntPtr _windowHandle = IntPtr.Zero;
+        internal IntPtr TrackedWindow { get; }
 
         public string DescriptionOverride = "";
         public bool MadeBorderless = false;
@@ -28,43 +28,18 @@ namespace BorderlessGaming.Logic.Models
         {
             Proc = p;
 
-            WindowHandle = hWnd;
-            WindowTitle = Native.GetWindowTitle(WindowHandle);
-          //  GetWindowTitle();
-
-            //this.WindowClass = WindowsAPI.Native.GetWindowClassName(this.WindowHandle); // note: this isn't used, currently
+            TrackedWindow = hWnd;
+            WindowTitle = Native.ReadWindowCaption(hWnd);
         }
 
-        private async void GetWindowTitle()
-        {
-           await TaskUtilities.StartTaskAndWait(() => { WindowTitle = Native.GetWindowTitle(WindowHandle); },
-                Config.Instance.AppSettings.SlowWindowDetection ? 10 : 2);
-        }
-
-        // Automatically detects changes to the window handle
         public IntPtr WindowHandle
         {
             get
             {
-                try
-                {
-                    if (ProcessHasExited)
-                    {
-                        return IntPtr.Zero;
-                    }
-
-                    if (!Native.IsWindow(_windowHandle))
-                    {
-                        _windowHandle = Native.GetMainWindowForProcess(Proc).GetAwaiter().GetResult();
-                    }
-                }
-                catch
-                {
-                }
-
-                return _windowHandle;
+                if (TrackedWindow == IntPtr.Zero || ProcessHasExited) return IntPtr.Zero;
+                Native.GetWindowThreadProcessId(TrackedWindow, out var owner);
+                return owner == Proc.Id ? TrackedWindow : IntPtr.Zero;
             }
-            set => _windowHandle = value;
         }
 
         public bool ProcessHasExited

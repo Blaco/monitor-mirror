@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -407,81 +407,26 @@ namespace BorderlessGaming.Logic.Windows
         }
 
 
-        /// <summary>
-        ///     Query the windows
-        /// </summary>
-        /// <param name="callback">
-        ///     A callback that's called when a new window is found. This way the functionality is the same as
-        ///     before
-        /// </param>
-        /// <param name="windowPtrSet">A set of current window ptrs</param>
-        public static void QueryProcessesWithWindows(Action<ProcessDetails> callback, List<IntPtr> windowPtrSet)
+        internal static HashSet<IntPtr> EnumerateApplicationWindows()
         {
-            var ptrList = new List<IntPtr>();
-
-            bool Del(IntPtr hwnd, uint lParam)
+            var windows = new HashSet<IntPtr>();
+            EnumWindows((hwnd, _) =>
             {
-                return GetMainWindowForProcess_EnumWindows(ptrList, hwnd, lParam);
-            }
-
-            EnumWindows(Del, 0);
-            EnumWindows(Del, 1);
-            foreach (var ptr in ptrList)
-            {
-                if (GetWindowRect(ptr, out Rect rect))
+                if (IsWindowVisible(hwnd) && GetWindowLong(hwnd, WindowLongIndex.Style) != 0 &&
+                    GetWindowRect(hwnd, out var rect) && !((Rectangle)rect).IsEmpty)
                 {
-                    if (((Rectangle)rect).IsEmpty)
-                    {
-                        continue;
-                    }
-                    if (windowPtrSet.Contains(ptr))
-                    {
-                        continue;
-                    }
-                    uint processId;
-                    GetWindowThreadProcessId(ptr, out processId);
-                    callback(new ProcessDetails(Process.GetProcessById((int)processId), ptr)
-                    {
-                        Manageable = true
-                    });
+                    windows.Add(hwnd);
                 }
-            }
+                return true;
+            }, 0);
+            return windows;
         }
 
-        private static bool GetMainWindowForProcess_EnumWindows(List<IntPtr> ptrList, IntPtr hWndEnumerated,
-            uint lParam)
+        internal static string ReadWindowCaption(IntPtr hwnd)
         {
-            var styleCurrentWindowStandard = GetWindowLong(hWndEnumerated, WindowLongIndex.Style);
-
-            switch (lParam)
-            {
-                case 0:
-                    if (IsWindowVisible(hWndEnumerated))
-                    {
-                        if
-                        (
-                            (styleCurrentWindowStandard & WindowStyleFlags.Caption) > 0
-                            && (
-                                (styleCurrentWindowStandard & WindowStyleFlags.Border) > 0
-                                || (styleCurrentWindowStandard & WindowStyleFlags.ThickFrame) > 0
-                            )
-                        )
-                        {
-                            ptrList.Add(hWndEnumerated);
-                        }
-                    }
-                    break;
-                case 1:
-                    if (IsWindowVisible(hWndEnumerated))
-                    {
-                        if ((uint)styleCurrentWindowStandard != 0)
-                        {
-                            ptrList.Add(hWndEnumerated);
-                        }
-                    }
-                    break;
-            }
-            return true;
+            var caption = new StringBuilder(1024);
+            GetWindowText(hwnd, caption, caption.Capacity);
+            return caption.ToString();
         }
 
         public static void UnMuteProcess(int pId)

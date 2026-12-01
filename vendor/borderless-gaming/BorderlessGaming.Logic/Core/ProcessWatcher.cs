@@ -6,9 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using BorderlessGaming.Logic.Extensions;
 using BorderlessGaming.Logic.Models;
-using BorderlessGaming.Logic.System.Utilities;
 using BorderlessGaming.Logic.Windows;
 
 namespace BorderlessGaming.Logic.Core
@@ -21,8 +19,7 @@ namespace BorderlessGaming.Logic.Core
         private CancellationTokenSource _watcherToken;
         private Action<ProcessDetails, bool> _callback;
 
-        //Holds a list of process details 
-        public List<ProcessDetails> Processes { get; }
+        private readonly Dictionary<IntPtr, ProcessDetails> _windows = new Dictionary<IntPtr, ProcessDetails>();
 
         public bool AutoHandleFavorites { get; set; }
 
@@ -32,19 +29,20 @@ namespace BorderlessGaming.Logic.Core
         {
             _form = form;
             AutoHandleFavorites = true;
-            Processes = new List<ProcessDetails>();
         }
 
         public ProcessDetails FromHandle(IntPtr hCurrentActiveWindow)
         {
-            return Processes.FirstOrDefault(pd => pd.WindowHandle == hCurrentActiveWindow);
+            lock (_updateLock)
+            {
+                return _windows.TryGetValue(hCurrentActiveWindow, out var window) &&
+                    window.WindowHandle != IntPtr.Zero ? window : null;
+            }
         }
 
-
-        public Task Refresh()
+        public Task Refresh(bool refreshLabels = false)
         {
-            Processes.Clear();
-            return Task.Factory.StartNew(UpdateProcesses);
+            return Task.Run(() => UpdateProcesses(refreshLabels));
         }
 
         public void Start(Action<ProcessDetails, bool> callback)
@@ -58,11 +56,11 @@ namespace BorderlessGaming.Logic.Core
         {
             while (!_watcherToken.IsCancellationRequested)
             {
-                await UpdateProcesses();
+                var windows = UpdateProcesses();
                 if (AutoHandleFavorites)
                 {
                     // check favorites against the cache
-                    foreach (var pd in Processes)
+                    foreach (var pd in windows)
                     {
                         try
                         {
@@ -71,6 +69,7 @@ namespace BorderlessGaming.Logic.Core
 
                                 if (favProcess.Matches(pd))
                                 {
+                                    if (pd.WindowHandle == IntPtr.Zero) continue;
                                     favProcess.IsRunning = true;
                                     favProcess.RunningId = pd.Proc.Id;
                                     await RemoveBorder(pd, favProcess);
@@ -167,66 +166,65 @@ namespace BorderlessGaming.Logic.Core
             }
         }
 
-        private async Task UpdateProcesses()
+        private ProcessDetails[] UpdateProcesses(bool refreshLabels = false)
         {
-            if (!AutoHandleFavorites)
+            lock (_updateLock)
             {
-                if (_form != null)
+                if (_callback == null) return Array.Empty<ProcessDetails>();
+                var visibleWindows = Native.EnumerateApplicationWindows();
+                foreach (var window in _windows.Values.ToArray())
                 {
-                    if (_form.WindowState == FormWindowState.Minimized || !_form.Visible)
+                    if (!visibleWindows.Contains(window.TrackedWindow) || window.WindowHandle == IntPtr.Zero ||
+                        Config.Instance.IsHidden(window.BinaryName))
                     {
-                        return;
+                        _windows.Remove(window.TrackedWindow);
+                        _callback(window, true);
+                        if (window.MadeBorderless) HandlePrunedProcess(window);
+                        continue;
                     }
-                }
-            }
-            foreach (var process in Processes.ToList())
-            {
-                var index = Processes.FindIndex(x => x.WindowHandle == process.WindowHandle);
-                var shouldBePruned = process.ProcessHasExited;
-                if (!shouldBePruned)
-                {
-                    var currentTitle = "";
 
-                    if (!process.NoAccess)
+                    var caption = Native.ReadWindowCaption(window.TrackedWindow);
+                    if (refreshLabels || caption != window.WindowTitle)
                     {
-                        await TaskUtilities.StartTaskAndWait(() => { currentTitle = Native.GetWindowTitle(process.WindowHandle); },
-                            Config.Instance.AppSettings.SlowWindowDetection ? 10 : 2); shouldBePruned = process.WindowTitle != currentTitle;
+                        window.WindowTitle = caption;
+                        _callback(window, true);
+                        _callback(window, false);
                     }
+                    visibleWindows.Remove(window.TrackedWindow);
                 }
-                if (shouldBePruned)
+
+                foreach (var hwnd in visibleWindows)
                 {
-                    if (process.MadeBorderless)
+                    Native.GetWindowThreadProcessId(hwnd, out var pid);
+                    if (pid == 0 || pid.ToString() == Environment.GetEnvironmentVariable("AMM_HOST_PID")) continue;
+                    try
                     {
-                        HandlePrunedProcess(process);
+                        var process = Process.GetProcessById((int)pid);
+                        if (Config.Instance.IsHidden(process.ProcessName))
+                        {
+                            process.Dispose();
+                            continue;
+                        }
+                        var window = new ProcessDetails(process, hwnd) { Manageable = true };
+                        if (window.WindowHandle == IntPtr.Zero)
+                        {
+                            process.Dispose();
+                            continue;
+                        }
+                        _windows.Add(hwnd, window);
+                        _callback(window, false);
                     }
-                    Processes.RemoveAt(index);
-                    _callback(process, true);
+                    catch (ArgumentException)
+                    {
+                        // The process exited during enumeration.
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // The process exited before its details could be read.
+                    }
                 }
+                return _windows.Values.ToArray();
             }
-            Native.QueryProcessesWithWindows(pd =>
-            {
-                try
-                {
-                    if (!string.IsNullOrWhiteSpace(pd?.Proc?.ProcessName))
-                    {
-                        if (pd.Proc.Id.ToString() == Environment.GetEnvironmentVariable("AMM_HOST_PID") || Config.Instance.IsHidden(pd.Proc.ProcessName))
-                        {
-                            return;
-                        }
-                        if (Processes.Select(p => p.Proc.Id).Contains(pd.Proc.Id) &&
-                            Processes.Select(p => p.WindowTitle).Contains(pd.WindowTitle))
-                        {
-                            return;
-                        }
-                        Processes.Add(pd);
-                        _callback(pd, false);
-                    }
-                }
-                catch (Exception)
-                {
-                    _callback(null, false);
-                }
-            }, Processes.Where(p => p.WindowHandle != IntPtr.Zero).Select(p => p.WindowHandle).ToList());
         }
     }
 }

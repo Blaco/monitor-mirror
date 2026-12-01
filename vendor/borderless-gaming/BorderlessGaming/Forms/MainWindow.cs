@@ -161,26 +161,18 @@ namespace BorderlessGaming.Forms
 
         private void HandleProcessChange(ProcessDetails process, bool remove)
         {
-            if (process == null)
+            // Updates are queued in scan order without making the watcher wait on the UI thread.
+            BeginInvoke((Action)(() =>
             {
-                return;
-            }
-            if (remove)
-            {
-                this.PerformSafely(() => lstProcesses.Items.Remove(process));
-            }
-            else
-            {
-                this.PerformSafely(() => lstProcesses.Items.Add(process));
-            }
-            this.PerformSafely(() => statusLabel.Text = $"Right-click for more options. Last updated {DateTime.Now}");
+                if (remove) lstProcesses.Items.Remove(process);
+                else if (!lstProcesses.Items.Contains(process)) lstProcesses.Items.Add(process);
+                statusLabel.Text = $"Right-click for more options. Last updated {DateTime.Now}";
+            }));
         }
 
-        private async Task RefreshProcesses()
+        private Task RefreshProcesses()
         {
-            //clear the process list and repopulate it
-            lstProcesses.Items.Clear();
-            await _watcher.Refresh();
+            return _watcher.Refresh(refreshLabels: true);
         }
         private void usageGuideToolStripMenuItem_Click(object sender, EventArgs e)
         {
