@@ -31,6 +31,16 @@ class WindowGuard {
         return m && GetMonitorInfoW(m, &mi) && mi.rcWork.right > mi.rcWork.left && mi.rcWork.bottom > mi.rcWork.top;
     }
     static HMONITOR monitorFor(const RECT& r) { return MonitorFromRect(&r, MONITOR_DEFAULTTONULL); }
+    bool overlapsTarget(HWND w) const {
+        RECT bounds{}, overlap{};
+        return GetWindowRect(w,&bounds) && IntersectRect(&overlap,&bounds,&targetRect_);
+    }
+    static bool movingWindow(HWND w) {
+        GUITHREADINFO info{};
+        info.cbSize=sizeof(info);
+        DWORD thread=GetWindowThreadProcessId(w,nullptr);
+        return thread && GetGUIThreadInfo(thread,&info) && info.hwndMoveSize==w;
+    }
     static bool shellWindow(HWND w) {
         if (w == GetDesktopWindow() || w == GetShellWindow()) return true;
         wchar_t cls[128]{};
@@ -73,12 +83,15 @@ class WindowGuard {
         if ((style & WS_CHILD) || (ex & WS_EX_NOACTIVATE) || shellWindow(w)) return;
         // Skip transient tool windows, but retain captioned tools and dialogs.
         if ((ex & WS_EX_TOOLWINDOW) && (style & WS_CAPTION) != WS_CAPTION) return;
-        if (MonitorFromWindow(w, MONITOR_DEFAULTTONULL) != target_) return;
+        HMONITOR current=MonitorFromWindow(w, MONITOR_DEFAULTTONULL);
+        if (current!=target_ && (!allowed(current) || !overlapsTarget(w))) return;
+        bool dragging=movingWindow(w);
+        if (current!=target_ && !dragging) return;
         DWORD cloaked = 0;
         if (SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) return;
         ULONGLONG now = GetTickCount64();
         auto it = attempts_.find(w);
-        if (it != attempts_.end() && now-it->second < 750) return;
+        if (!dragging && it != attempts_.end() && now-it->second < 750) return;
         MONITORINFO from{}, to{};
         if (!workArea(target_, from) || !EqualRect(&from.rcMonitor, &targetRect_) || !workArea(destination(w), to)) return;
         if (EqualRect(&from.rcMonitor, &to.rcMonitor)) return;
@@ -106,7 +119,12 @@ class WindowGuard {
         } else {
             RECT r{};
             if (!GetWindowRect(w, &r) || r.right <= r.left || r.bottom <= r.top) return;
-            RECT dest = relocate(r, from.rcWork, to.rcWork, resizable);
+            // A window already crossing from this display should land at
+            // its nearest edge. Keep relative placement for new windows
+            // opened completely on the mirror display.
+            RECT intersection{};
+            bool straddles=IntersectRect(&intersection,&r,&to.rcMonitor)!=FALSE;
+            RECT dest = relocate(r, dragging || straddles ? to.rcWork : from.rcWork, to.rcWork, resizable);
             UINT flags = SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
             if (dest.right-dest.left == r.right-r.left && dest.bottom-dest.top == r.bottom-r.top) flags |= SWP_NOSIZE;
             if (stopping()) return;
@@ -122,7 +140,7 @@ class WindowGuard {
     }
     static void CALLBACK onEvent(HWINEVENTHOOK, DWORD, HWND w, LONG object, LONG child, DWORD, DWORD) {
         if (current_ && w && w != current_->mirror_ && object == OBJID_WINDOW && child == 0 &&
-            GetAncestor(w, GA_ROOT) == w && MonitorFromWindow(w, MONITOR_DEFAULTTONULL) == current_->target_)
+            GetAncestor(w, GA_ROOT) == w && current_->overlapsTarget(w))
             current_->dirty_ = true;
     }
     static DWORD WINAPI run(LPVOID arg) {
