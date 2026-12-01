@@ -31,9 +31,17 @@ class WindowGuard {
         return m && GetMonitorInfoW(m, &mi) && mi.rcWork.right > mi.rcWork.left && mi.rcWork.bottom > mi.rcWork.top;
     }
     static HMONITOR monitorFor(const RECT& r) { return MonitorFromRect(&r, MONITOR_DEFAULTTONULL); }
-    bool overlapsTarget(HWND w) const {
-        RECT bounds{}, overlap{};
-        return GetWindowRect(w,&bounds) && IntersectRect(&overlap,&bounds,&targetRect_);
+    static bool exceedsTargetOverlap(const RECT& bounds, const RECT& target) {
+        RECT overlap{};
+        if (!IntersectRect(&overlap,&bounds,&target)) return false;
+        auto area=[](const RECT& rect) {
+            return (double(rect.right)-rect.left)*(double(rect.bottom)-rect.top);
+        };
+        return area(overlap)>area(bounds)*0.75;
+    }
+    bool exceedsTargetOverlap(HWND w) const {
+        RECT bounds{};
+        return GetWindowRect(w,&bounds) && exceedsTargetOverlap(bounds,targetRect_);
     }
     static bool movingWindow(HWND w) {
         GUITHREADINFO info{};
@@ -83,10 +91,10 @@ class WindowGuard {
         if ((style & WS_CHILD) || (ex & WS_EX_NOACTIVATE) || shellWindow(w)) return;
         // Skip transient tool windows, but retain captioned tools and dialogs.
         if ((ex & WS_EX_TOOLWINDOW) && (style & WS_CAPTION) != WS_CAPTION) return;
-        HMONITOR current=MonitorFromWindow(w, MONITOR_DEFAULTTONULL);
-        if (current!=target_ && (!allowed(current) || !overlapsTarget(w))) return;
+        bool minimized=IsIconic(w);
+        if (!minimized && !exceedsTargetOverlap(w)) return;
+        if (minimized && MonitorFromWindow(w, MONITOR_DEFAULTTONULL)!=target_) return;
         bool dragging=movingWindow(w);
-        if (current!=target_ && !dragging) return;
         DWORD cloaked = 0;
         if (SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) return;
         ULONGLONG now = GetTickCount64();
@@ -96,13 +104,14 @@ class WindowGuard {
         if (!workArea(target_, from) || !EqualRect(&from.rcMonitor, &targetRect_) || !workArea(destination(w), to)) return;
         if (EqualRect(&from.rcMonitor, &to.rcMonitor)) return;
         bool resizable = (style & WS_THICKFRAME) != 0;
-        if (IsIconic(w) || IsZoomed(w)) {
+        if (minimized || IsZoomed(w)) {
             WINDOWPLACEMENT wp{}; wp.length = sizeof(wp);
             if (!GetWindowPlacement(w, &wp)) return;
             // Normal placement uses workspace coordinates for ordinary windows,
             // screen coordinates for tool windows. Keep the existing show state.
             RECT r = wp.rcNormalPosition;
             if (!(ex & WS_EX_TOOLWINDOW)) OffsetRect(&r, from.rcWork.left-from.rcMonitor.left, from.rcWork.top-from.rcMonitor.top);
+            if (minimized && !exceedsTargetOverlap(r,targetRect_)) return;
             // A maximized window can have restore bounds on a different monitor.
             // If so, use the monitor containing those bounds as the origin.
             MONITORINFO origin{};
@@ -140,7 +149,7 @@ class WindowGuard {
     }
     static void CALLBACK onEvent(HWINEVENTHOOK, DWORD, HWND w, LONG object, LONG child, DWORD, DWORD) {
         if (current_ && w && w != current_->mirror_ && object == OBJID_WINDOW && child == 0 &&
-            GetAncestor(w, GA_ROOT) == w && current_->overlapsTarget(w))
+            GetAncestor(w, GA_ROOT) == w && current_->exceedsTargetOverlap(w))
             current_->dirty_ = true;
     }
     static DWORD WINAPI run(LPVOID arg) {
