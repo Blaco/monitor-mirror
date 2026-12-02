@@ -5,8 +5,8 @@
 <h1 align="center">Active Monitor Mirror</h1>
 
 <p align="center">
-  Windows monitor mirroring tool with auto source switching,
-  target-monitor guardrails, and a cursor magnifier.
+A low-latency Windows monitor mirroring tool with automatic source switching,</br>
+target-monitor guardrails, and a cursor-following magnifier.
 </p>
 
 > **Windows 10 / 11 only** (64-bit). Use extended displays for a dedicated mirror monitor.
