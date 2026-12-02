@@ -6,7 +6,7 @@
 
 <p align="center">
   Windows monitor mirroring tool with auto source switching,
-  target-monitor guardrails, and a cursor-following magnifier.
+  target-monitor guardrails, and a cursor magnifier.
 </p>
 
 > **Windows 10 / 11 only** (64-bit). Use extended displays for a dedicated mirror monitor.
