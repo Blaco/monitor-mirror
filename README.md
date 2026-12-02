@@ -5,7 +5,7 @@
 <h1 align="center">Active Monitor Mirror</h1>
 
 <p align="center">
-  A low-latency Windows monitor mirroring tool with automatic source switching,
+  Windows monitor mirroring tool with automatic source switching,
   target-monitor guardrails, and a cursor-following magnifier.
 </p>
 
