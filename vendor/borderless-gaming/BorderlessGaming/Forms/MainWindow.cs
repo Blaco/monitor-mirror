@@ -159,13 +159,24 @@ namespace BorderlessGaming.Forms
             await RefreshProcesses();
         }
 
-        private void HandleProcessChange(ProcessDetails process, bool remove)
+        private void HandleProcessChange(ProcessDetails process, ProcessWatcher.WindowChange change)
         {
             // Updates are queued in scan order without making the watcher wait on the UI thread.
             BeginInvoke((Action)(() =>
             {
-                if (remove) lstProcesses.Items.Remove(process);
-                else if (!lstProcesses.Items.Contains(process)) lstProcesses.Items.Add(process);
+                var index = lstProcesses.Items.IndexOf(process);
+                if (change == ProcessWatcher.WindowChange.Removed)
+                {
+                    if (index >= 0) lstProcesses.Items.RemoveAt(index);
+                }
+                else if (index < 0)
+                {
+                    lstProcesses.Items.Add(process);
+                }
+                else if (change == ProcessWatcher.WindowChange.Updated)
+                {
+                    lstProcesses.Items[index] = process;
+                }
                 statusLabel.Text = $"Right-click for more options. Last updated {DateTime.Now}";
             }));
         }
@@ -924,6 +935,36 @@ fav.PositionX.ToString()), out int favPositionX);
         /// <summary>
         ///     Catches the Hotkeys
         /// </summary>
+        private bool _hotkeyBusy;
+
+        private async void ToggleBorderlessHotkey(IntPtr window)
+        {
+            if (_hotkeyBusy || window == IntPtr.Zero || window == Handle) return;
+            _hotkeyBusy = true;
+            try
+            {
+                var process = _watcher.FromHandle(window);
+                if (process == null)
+                {
+                    await _watcher.Refresh();
+                    process = _watcher.FromHandle(window);
+                }
+                if (process == null || process.WindowHandle != window) return;
+                if (process.MadeBorderless)
+                    Manipulation.RestoreWindow(process);
+                else
+                    await _watcher.RemoveBorder(process);
+            }
+            catch (Exception error)
+            {
+                statusLabel.Text = "Could not toggle borderless mode. " + error.Message;
+            }
+            finally
+            {
+                _hotkeyBusy = false;
+            }
+        }
+
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == 0x8000 + 76)
@@ -939,35 +980,7 @@ fav.PositionX.ToString()), out int favPositionX);
                 // Global hotkey to make a window borderless
                 if (keystroke == MakeBorderlessHotKey && keystrokeModifier == MakeBorderlessHotKeyModifier)
                 {
-                    // Find the currently-active window
-                    var hCurrentActiveWindow = Native.GetForegroundWindow();
-
-                    // Only if that window isn't Borderless Windows itself
-                    if (hCurrentActiveWindow != Handle)
-                    {
-                        // Figure out the process details based on the current window handle
-                        var pd = _watcher.FromHandle(hCurrentActiveWindow);
-                        if (pd == null)
-                        {
-                            Task.WaitAll(_watcher.Refresh());
-                            pd = _watcher.FromHandle(hCurrentActiveWindow);
-                            if (pd == null)
-                            {
-                                return;
-                            }
-                        }
-                        // If we have information about this process -and- we've already made it borderless, then reverse the process
-                        if (pd.MadeBorderless)
-                        {
-                            Manipulation.RestoreWindow(pd);
-                        }
-                        // Otherwise, this is a fresh request to remove the border from the current window
-                        else
-                        {
-                             _watcher.RemoveBorder(pd).GetAwaiter().GetResult();
-                        }
-                    }
-
+                    ToggleBorderlessHotkey(Native.GetForegroundWindow());
                     return; // handled the message, do not call base WndProc for this message
                 }
 

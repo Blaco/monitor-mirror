@@ -17,7 +17,9 @@ namespace BorderlessGaming.Logic.Core
     {
         private readonly Form _form;
         private CancellationTokenSource _watcherToken;
-        private Action<ProcessDetails, bool> _callback;
+        public enum WindowChange { Added, Updated, Removed }
+
+        private Action<ProcessDetails, WindowChange> _callback;
 
         private readonly Dictionary<IntPtr, ProcessDetails> _windows = new Dictionary<IntPtr, ProcessDetails>();
 
@@ -45,7 +47,7 @@ namespace BorderlessGaming.Logic.Core
             return Task.Run(() => UpdateProcesses(refreshLabels));
         }
 
-        public void Start(Action<ProcessDetails, bool> callback)
+        public void Start(Action<ProcessDetails, WindowChange> callback)
         {
             _callback = callback;
             _watcherToken = new CancellationTokenSource();
@@ -54,9 +56,11 @@ namespace BorderlessGaming.Logic.Core
 
         private async void Watch()
         {
+            var firstSeen = new Dictionary<(ProcessDetails Window, Favorite Rule), long>();
             while (!_watcherToken.IsCancellationRequested)
             {
                 var windows = UpdateProcesses();
+                var activeDelays = new HashSet<(ProcessDetails Window, Favorite Rule)>();
                 if (AutoHandleFavorites)
                 {
                     // check favorites against the cache
@@ -64,7 +68,7 @@ namespace BorderlessGaming.Logic.Core
                     {
                         try
                         {
-                            foreach (var favProcess in Config.Instance.Favorites)
+                            foreach (var favProcess in Config.Instance.Favorites.ToArray())
                             {
 
                                 if (favProcess.Matches(pd))
@@ -72,7 +76,20 @@ namespace BorderlessGaming.Logic.Core
                                     if (pd.WindowHandle == IntPtr.Zero) continue;
                                     favProcess.IsRunning = true;
                                     favProcess.RunningId = pd.Proc.Id;
-                                    await RemoveBorder(pd, favProcess);
+                                    if (favProcess.DelayBorderless)
+                                    {
+                                        var key = (pd, favProcess);
+                                        activeDelays.Add(key);
+                                        if (!firstSeen.TryGetValue(key, out var started))
+                                        {
+                                            started = Stopwatch.GetTimestamp();
+                                            firstSeen.Add(key, started);
+                                        }
+                                        if (Stopwatch.GetTimestamp() - started < 10L * Stopwatch.Frequency)
+                                            continue;
+                                    }
+                                    if (FromHandle(pd.TrackedWindow) == pd && pd.WindowHandle != IntPtr.Zero)
+                                        await RemoveBorder(pd, favProcess);
                                 }
                             }
                         }
@@ -82,6 +99,8 @@ namespace BorderlessGaming.Logic.Core
                         }
                     }
                 }
+                foreach (var key in firstSeen.Keys.ToArray())
+                    if (!activeDelays.Contains(key)) firstSeen.Remove(key);
                 await Task.Delay(TimeSpan.FromSeconds((Config.Instance.AppSettings.SlowWindowDetection ? 10 : 3)));
             }
         }
@@ -89,20 +108,13 @@ namespace BorderlessGaming.Logic.Core
         /// <summary>
         ///     remove the menu, resize the window, remove border, and maximize
         /// </summary>
-        public async Task RemoveBorder(ProcessDetails pd, Favorite favDetails = null, bool overrideTimeout = false)
+        public async Task RemoveBorder(ProcessDetails pd, Favorite favDetails = null)
         {
-            if (favDetails != null && favDetails.DelayBorderless && overrideTimeout == false)
-            {
-                //Wait 10 seconds before removing the border.
-                var task = new Task(async () => await RemoveBorder(pd, favDetails, true));
-                task.Wait(TimeSpan.FromSeconds(10));
-            }
 
             // If a Favorite screen exists, use the Rect from that, instead
             if (favDetails?.FavScreen != null)
             {
-                await RemoveBorder_ToSpecificRect(pd, PRectangle.ToRectangle(favDetails.FavScreen), favDetails,
-                    overrideTimeout);
+                await RemoveBorder_ToSpecificRect(pd, PRectangle.ToRectangle(favDetails.FavScreen), favDetails);
                 return;
             }
             await Manipulation.MakeWindowBorderless(pd, _form, pd.WindowHandle, new Rectangle(), favDetails ?? Favorite.FromWindow(pd));
@@ -111,15 +123,8 @@ namespace BorderlessGaming.Logic.Core
         /// <summary>
         ///     remove the menu, resize the window, remove border, and maximize
         /// </summary>
-        public async Task RemoveBorder_ToSpecificScreen(IntPtr hWnd, Screen screen, Favorite favDetails = null,
-            bool overrideTimeout = false)
+        public async Task RemoveBorder_ToSpecificScreen(IntPtr hWnd, Screen screen, Favorite favDetails = null)
         {
-            if (favDetails != null && favDetails.DelayBorderless && overrideTimeout == false)
-            {
-                //Wait 10 seconds before removing the border.
-                var task = new Task(async () => await RemoveBorder_ToSpecificScreen(hWnd, screen, favDetails, true));
-                task.Wait(TimeSpan.FromSeconds(10));
-            }
 
             var pd = FromHandle(hWnd);
             if (pd == null) return;
@@ -129,15 +134,8 @@ namespace BorderlessGaming.Logic.Core
         /// <summary>
         ///     remove the menu, resize the window, remove border, and maximize
         /// </summary>
-        public async Task RemoveBorder_ToSpecificRect(IntPtr hWnd, Rectangle targetFrame, Favorite favDetails = null,
-            bool overrideTimeout = false)
+        public async Task RemoveBorder_ToSpecificRect(IntPtr hWnd, Rectangle targetFrame, Favorite favDetails = null)
         {
-            if (favDetails != null && favDetails.DelayBorderless && overrideTimeout == false)
-            {
-                //Wait 10 seconds before removing the border.
-                var task = new Task(async () => await RemoveBorder_ToSpecificRect(hWnd, targetFrame, favDetails, true));
-                task.Wait(TimeSpan.FromSeconds(10));
-            }
             var pd = FromHandle(hWnd);
             if (pd == null) return;
             await Manipulation.MakeWindowBorderless(pd, _form, hWnd, targetFrame, favDetails ?? Favorite.FromWindow(pd), explicitPlacement: favDetails == null);
@@ -180,7 +178,7 @@ namespace BorderlessGaming.Logic.Core
                         Config.Instance.IsHidden(window.BinaryName))
                     {
                         _windows.Remove(window.TrackedWindow);
-                        _callback(window, true);
+                        _callback(window, WindowChange.Removed);
                         if (window.MadeBorderless) HandlePrunedProcess(window);
                         continue;
                     }
@@ -189,8 +187,7 @@ namespace BorderlessGaming.Logic.Core
                     if (refreshLabels || caption != window.WindowTitle)
                     {
                         window.WindowTitle = caption;
-                        _callback(window, true);
-                        _callback(window, false);
+                        _callback(window, WindowChange.Updated);
                     }
                     visibleWindows.Remove(window.TrackedWindow);
                 }
@@ -214,7 +211,7 @@ namespace BorderlessGaming.Logic.Core
                             continue;
                         }
                         _windows.Add(hwnd, window);
-                        _callback(window, false);
+                        _callback(window, WindowChange.Added);
                     }
                     catch (ArgumentException)
                     {

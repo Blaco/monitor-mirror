@@ -1,4 +1,6 @@
-﻿using System.IO;
+﻿using System;
+using System.Diagnostics;
+using System.IO;
 using System.Security.Cryptography;
 using BorderlessGaming.Logic.Models;
 using BorderlessGaming.Logic.System;
@@ -20,34 +22,53 @@ namespace BorderlessGaming.Logic.Windows
             return ProtectedData.Unprotect(cipher, Salt, DataProtectionScope.CurrentUser);
         }
 
-        /// <summary>
-        ///     Encrypts the config file, I've seen a trend of people mining the Borderless Gaming favorites list for heuristics.
-        /// </summary>
-        /// <param name="instance"></param>
+        // Preserve the original on the first successful save after a failed load.
+        private static bool _preserveUnreadableConfig;
+
         public static void SaveConfig(Config instance)
         {
-            using (var memoryStream = new MemoryStream())
+            var path = AppEnvironment.ConfigPath;
+            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
             {
-                Serializer.Serialize(memoryStream, instance);
-                File.WriteAllBytes(AppEnvironment.ConfigPath, memoryStream.ToArray());
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    Serializer.Serialize(stream, instance);
+                    stream.Flush(flushToDisk: true);
+                }
+                if (File.Exists(path))
+                {
+                    var backup = _preserveUnreadableConfig
+                        ? path + ".recovery-" + Guid.NewGuid().ToString("N") + ".bak"
+                        : null;
+                    File.Replace(temporary, path, backup);
+                }
+                else
+                {
+                    File.Move(temporary, path);
+                }
+                _preserveUnreadableConfig = false;
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
             }
         }
-
 
         public static Config LoadConfigFile()
         {
             try
             {
-                using (var memoryStream = new MemoryStream(File.ReadAllBytes(AppEnvironment.ConfigPath)))
-                {
-                    return Serializer.Deserialize<Config>(memoryStream);
-                }
+                using (var stream = File.OpenRead(AppEnvironment.ConfigPath))
+                    return Serializer.Deserialize<Config>(stream);
             }
-            catch (global::System.Exception)
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
+                                          error is ProtoException || error is ArgumentException ||
+                                          error is InvalidOperationException || error is OverflowException)
             {
-                File.Delete(AppEnvironment.ConfigPath);
-                SaveConfig(new Config());
-                return LoadConfigFile();
+                _preserveUnreadableConfig = true;
+                Trace.TraceWarning("Could not read Borderless settings. The original file was preserved. " + error.Message);
+                return new Config();
             }
         }
     }

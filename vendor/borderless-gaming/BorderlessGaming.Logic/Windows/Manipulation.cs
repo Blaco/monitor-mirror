@@ -45,6 +45,13 @@ namespace BorderlessGaming.Logic.Windows
             Rectangle targetFrame, Favorite favDetails, bool explicitPlacement = false)
         {
             if (targetWindow == IntPtr.Zero || processDetails?.WindowHandle != targetWindow) return;
+            // Check for a no-op before touching the guard exemption. A favorite
+            // that leaves the window alone must also leave manual placement alone.
+            if (!explicitPlacement && processDetails.MadeBorderless &&
+                (processDetails.MadeBorderlessAttempts > 3 || !await processDetails.WindowHasTargetableStyles()))
+                return;
+            if (processDetails.WindowHandle != targetWindow) return;
+
             if ((explicitPlacement || favDetails.FavScreen != null) && favDetails.Size != FavoriteSize.NoChange &&
                 targetFrame.Width > 0 && targetFrame.Height > 0)
             {
@@ -55,26 +62,10 @@ namespace BorderlessGaming.Logic.Windows
             if (NeedsDelay(targetWindow))
             {
                 await MakeWindowBorderlessDelayed(processDetails, frmMain, targetWindow, targetFrame, favDetails, explicitPlacement);
+                if (processDetails.WindowHandle != targetWindow) return;
             }
             else
             {
-                // Automatically match a window to favorite details, if that information is available.
-                // Note: if one is not available, the default settings will be used as a new Favorite() object.
-
-                // Automatically match this window to a process
-
-                // Failsafe to prevent rapid switching, but also allow a few changes to the window handle (to be persistent)
-                if (processDetails != null)
-                {
-                    if (!explicitPlacement && processDetails.MadeBorderless)
-                    {
-                        if (processDetails.MadeBorderlessAttempts > 3 || ! await processDetails.WindowHasTargetableStyles())
-                        {
-                            return;
-                        }
-                    }
-                }
-
                 // If no target frame was specified, assume the entire space on the primary screen
                 if (targetFrame.Width == 0 || targetFrame.Height == 0)
                 {
@@ -233,23 +224,6 @@ namespace BorderlessGaming.Logic.Windows
         private static async Task MakeWindowBorderlessDelayed(ProcessDetails processDetails, Form frmMain,
             IntPtr targetWindow, Rectangle targetFrame, Favorite favDetails, bool explicitPlacement = false)
         {
-            // Automatically match a window to favorite details, if that information is available.
-            // Note: if one is not available, the default settings will be used as a new Favorite() object.
-
-            // Automatically match this window to a process
-
-            // Failsafe to prevent rapid switching, but also allow a few changes to the window handle (to be persistent)
-            if (processDetails != null)
-            {
-                if (!explicitPlacement && processDetails.MadeBorderless)
-                {
-                    if (processDetails.MadeBorderlessAttempts > 3 || ! await processDetails.WindowHasTargetableStyles())
-                    {
-                        return;
-                    }
-                }
-            }
-
             // If no target frame was specified, assume the entire space on the primary screen
             if (targetFrame.Width == 0 || targetFrame.Height == 0)
             {
@@ -388,6 +362,7 @@ namespace BorderlessGaming.Logic.Windows
             //wait before applying styles
             await TaskUtilities.WaitAndStartTaskAsync(() =>
             {
+                if (processDetails.WindowHandle != targetWindow) return;
                 Native.SetWindowLong(targetWindow, WindowLongIndex.Style, styleNewWindowStandard);
                 Native.SetWindowLong(targetWindow, WindowLongIndex.ExtendedStyle, styleNewWindowExtended);
             }, 4);
