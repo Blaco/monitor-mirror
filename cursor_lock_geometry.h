@@ -16,8 +16,11 @@ inline CursorReach CursorReachFromPixels(const RECT& pixels,POINT hotspot) {
 }
 
 inline RECT CursorExclusion(const RECT& target,const CursorReach& reach) {
-    return {target.left-reach.right,target.top-reach.bottom,
-            target.right+reach.left,target.bottom+reach.top};
+    // Keep the hotspot out of the target and leave only a one-pixel safety
+    // inset where the bitmap extends toward it. Full bitmap clearance
+    // consumed the clickable strip of maximized windows.
+    return {target.left-std::min(1L,reach.right),target.top-std::min(1L,reach.bottom),
+            target.right+std::min(1L,reach.left),target.bottom+std::min(1L,reach.top)};
 }
 
 inline bool CursorClip(const RECT& sources,const RECT& target,const RECT& exclusion,RECT& clip) {

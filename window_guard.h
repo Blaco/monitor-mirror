@@ -60,7 +60,20 @@ class WindowGuard {
             if (lstrcmpiW(cls, name) == 0) return true;
         return false;
     }
-    HMONITOR destination(HWND w) const {
+    HMONITOR destination(HWND w, bool dragging) const {
+        RECT bounds{};
+        if (dragging && GetWindowRect(w,&bounds)) {
+            HMONITOR nearest = nullptr;
+            double greatest = 0;
+            for (HMONITOR monitor : allowed_) {
+                MONITORINFO info{};
+                RECT overlap{};
+                if (!workArea(monitor,info) || !IntersectRect(&overlap,&bounds,&info.rcMonitor)) continue;
+                double area = (double(overlap.right)-overlap.left)*(double(overlap.bottom)-overlap.top);
+                if (area > greatest) { greatest = area; nearest = monitor; }
+            }
+            if (nearest) return nearest;
+        }
         // Keep owned dialogs with their visible parent when possible.
         HWND owner = GetWindow(w, GW_OWNER);
         if (owner && IsWindowVisible(owner) && !IsIconic(owner)) {
@@ -101,7 +114,7 @@ class WindowGuard {
         auto it = attempts_.find(w);
         if (!dragging && it != attempts_.end() && now-it->second < 750) return;
         MONITORINFO from{}, to{};
-        if (!workArea(target_, from) || !EqualRect(&from.rcMonitor, &targetRect_) || !workArea(destination(w), to)) return;
+        if (!workArea(target_, from) || !EqualRect(&from.rcMonitor, &targetRect_) || !workArea(destination(w,dragging), to)) return;
         if (EqualRect(&from.rcMonitor, &to.rcMonitor)) return;
         bool resizable = (style & WS_THICKFRAME) != 0;
         if (minimized || IsZoomed(w)) {
