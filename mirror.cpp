@@ -29,6 +29,9 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
+#include <shlobj.h>
+#include <deque>
+#include <mutex>
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <dxgi1_5.h>
@@ -66,6 +69,7 @@ static const UINT IDM_TOGGLE = 1001;
 static const UINT IDM_EDIT   = 1002;
 static const UINT IDM_QUIT   = 1003;
 static const UINT IDM_DIAGNOSTICS = 1004;
+static const UINT IDM_EXPORT_LOG = 1005;
 static std::atomic<bool> g_diagnostics{false}, g_diagnosticsOpen{false};
 static std::atomic<bool> g_lensToggled{false};
 static const int ID_MAG_HOTKEY=0x4D47;
@@ -131,18 +135,28 @@ static bool samePipeline(const MirrorConfig& a, const MirrorConfig& b) {
 // Logging: always to the debugger; optionally to mirror.log next to the exe.
 // ----------------------------------------------------------------------------
 static FILE* g_logFile = nullptr;
+static std::mutex g_logMutex;
+static std::deque<std::string> g_recentLog;
+static constexpr size_t kRecentLogEntries = 512;
 static void logf(const char* fmt, ...) {
     char buf[512]; va_list ap; va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap); va_end(ap);
     OutputDebugStringA(buf); OutputDebugStringA("\n");
+    SYSTEMTIME t{}; GetLocalTime(&t);
+    char line[640]{};
+    snprintf(line,sizeof(line),"[%04u-%02u-%02u %02u:%02u:%02u.%03u local +%llums] %s\n",
+             t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond,t.wMilliseconds,
+             static_cast<unsigned long long>(GetTickCount64()),buf);
+    std::lock_guard<std::mutex> lock(g_logMutex);
+    if (g_recentLog.size() == kRecentLogEntries) g_recentLog.pop_front();
+    g_recentLog.emplace_back(line);
     if (g_logFile) {
-        SYSTEMTIME t; GetLocalTime(&t);
-        fprintf(g_logFile, "[%02d:%02d:%02d.%03d] %s\n",
-                t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, buf);
+        fputs(line,g_logFile);
         fflush(g_logFile);
     }
 }
 static void openLog(bool on) {
+    std::lock_guard<std::mutex> lock(g_logMutex);
     if (on && !g_logFile) {
         std::wstring p = ExeDir() + L"\\mirror.log";
         g_logFile = _wfopen(p.c_str(), L"a");
@@ -155,6 +169,36 @@ static void openLog(bool on) {
     } else if (!on && g_logFile) {
         fclose(g_logFile); g_logFile = nullptr;
     }
+}
+
+static void exportRecentLog(HWND owner) {
+    logf("Recent diagnostic log requested");
+    std::deque<std::string> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(g_logMutex);
+        snapshot = g_recentLog;
+    }
+    PWSTR desktop = nullptr;
+    std::wstring path;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Desktop,0,nullptr,&desktop))) {
+        SYSTEMTIME t{}; GetLocalTime(&t);
+        wchar_t name[120]{};
+        swprintf(name,120,L"\\Active Monitor Mirror log %04u-%02u-%02u %02u-%02u-%02u-%03u.txt",
+                 t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond,t.wMilliseconds);
+        path = std::wstring(desktop) + name;
+    }
+    CoTaskMemFree(desktop);
+    bool saved = false;
+    if (FILE* file = path.empty() ? nullptr : _wfopen(path.c_str(),L"wbx")) {
+        bool ok = fputs("Active Monitor Mirror recent diagnostics\n",file) >= 0;
+        for (const auto& entry : snapshot)
+            if (fputs(entry.c_str(),file) < 0) { ok = false; break; }
+        saved = fclose(file) == 0 && ok;
+        if (!saved) DeleteFileW(path.c_str());
+    }
+    std::wstring message = saved ? L"Saved to your Desktop:\n\n" + path :
+                                  L"Could not write the diagnostic log to your Desktop.";
+    MessageBoxW(owner,message.c_str(),L"Active Monitor Mirror",MB_OK|(saved?MB_ICONINFORMATION:MB_ICONWARNING));
 }
 
 // output corner -> source corner UVs for a rotation (cw) + optional flips.
@@ -714,7 +758,7 @@ void Mirror::renderFrame() {
         }
         updateCursor(dupl.Get(), fi);
         changed = changed || (showCursor && (fi.LastMouseUpdateTime.QuadPart || fi.PointerShapeBufferSize));
-    } else if (hr != DXGI_ERROR_WAIT_TIMEOUT) { lastError = hr; return; }
+    } else if (hr != DXGI_ERROR_WAIT_TIMEOUT) { logf("AcquireNextFrame failed: 0x%08lx",(unsigned long)hr); lastError = hr; return; }
     updateLens();
     if (lowLatency && !changed && !redrawNeeded) return;
 
@@ -816,8 +860,8 @@ void Mirror::renderFrame() {
     UINT flags = (!vsync && allowTearing) ? DXGI_PRESENT_ALLOW_TEARING : 0;
     HRESULT presented = swap->Present(vsync ? 1 : 0, flags);
     presentationReady = false; // a Present consumes the acquired presentation slot
-    if (FAILED(presented)) lastError = presented;
-    else if (presented == DXGI_STATUS_OCCLUDED) occluded=true;
+    if (FAILED(presented)) { logf("Present failed: 0x%08lx",(unsigned long)presented); lastError = presented; }
+    else if (presented == DXGI_STATUS_OCCLUDED) { logf("Mirror occluded"); occluded=true; }
     else { redrawNeeded = false; ++presents; }
 }
 
@@ -886,7 +930,10 @@ static void updateTray(bool on) {
     g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     if (old) DestroyIcon(old);
 }
-static void setEnabled(bool on) { g_enabled = on; wakeRenderer(); }
+static void setEnabled(bool on) {
+    if (g_enabled.exchange(on) != on) logf("Mirroring %s by command",on?"enabled":"paused");
+    wakeRenderer();
+}
 static void showMenu(HWND hwnd) {
     POINT p; GetCursorPos(&p);
     HMENU menu = CreatePopupMenu();
@@ -894,6 +941,7 @@ static void showMenu(HWND hwnd) {
     AppendMenuW(menu, MF_STRING, IDM_EDIT, L"Edit setup...");
     BorderlessHost::AddTrayMenu(menu);
     AppendMenuW(menu, MF_STRING, IDM_DIAGNOSTICS, L"Performance diagnostics...");
+    AppendMenuW(menu, MF_STRING, IDM_EXPORT_LOG, L"Export recent log to Desktop...");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, IDM_QUIT, L"Quit");
     SetForegroundWindow(hwnd);
@@ -1099,7 +1147,11 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 static LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     static UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
-    if (msg == taskbarCreated) { if (g_trayAdded) Shell_NotifyIconW(NIM_ADD,&g_nid); return 0; }
+    if (msg == taskbarCreated) {
+        logf("TaskbarCreated broadcast received");
+        if (g_trayAdded) Shell_NotifyIconW(NIM_ADD,&g_nid);
+        return 0;
+    }
     switch (msg) {
     case WM_TIMER: BorderlessHost::Poll(); return 0;
     case BorderlessHost::RetryMessage: BorderlessHost::Retry(); return 0;
@@ -1127,13 +1179,19 @@ static LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
                 MonitorFromWindow(hwnd,MONITOR_DEFAULTTOPRIMARY);
             wakeRenderer();
         }
+        else if (LOWORD(wp)==IDM_EXPORT_LOG) exportRecentLog(hwnd);
         else if (LOWORD(wp)==IDM_DIAGNOSTICS) { g_diagnostics=true; wakeRenderer(); }
         else if (LOWORD(wp)==IDM_QUIT) { g_running=false; wakeRenderer(); }
         return 0;
+    case WM_DEVICECHANGE:
+        logf("WM_DEVICECHANGE event=0x%lx",(unsigned long)wp);
+        break;
     case WM_DISPLAYCHANGE:
+        logf("WM_DISPLAYCHANGE mode=%u bpp %ux%u",(unsigned)wp,(unsigned)LOWORD(lp),(unsigned)HIWORD(lp));
         BorderlessHost::RefreshMonitorLabels();
         g_reconfigure=true; wakeRenderer(); return 0;
     case WM_POWERBROADCAST:
+        logf("WM_POWERBROADCAST event=0x%lx",(unsigned long)wp);
         if (wp==PBT_APMRESUMEAUTOMATIC || wp==PBT_APMRESUMESUSPEND) { g_reconfigure=true; wakeRenderer(); }
         return TRUE;
     case WM_CREATE_MIRROR: {
@@ -1309,7 +1367,7 @@ static DWORD WINAPI renderWorker(LPVOID) {
             launchSetup(L"",nullptr,requested);
         }
         bool displayChanged=g_reconfigure.exchange(false);
-        if (displayChanged && configured) { destroyPipeline(m); ready=false; appliedEnabled=false; showMirror(false); retryAt=GetTickCount64()+250; }
+        if (displayChanged && configured) { logf("Rebuilding capture after display or power notification"); destroyPipeline(m); ready=false; appliedEnabled=false; showMirror(false); retryAt=GetTickCount64()+250; }
         if (!ready && configured && g_enabled && GetTickCount64()>=retryAt) {
             ready=buildPipeline(m,g_cfg,err); retryAt=GetTickCount64()+1000;
             if (ready) { appliedEnabled=false; lockWarned=false; logf("capture recovered"); }
@@ -1394,7 +1452,7 @@ static DWORD WINAPI renderWorker(LPVOID) {
             if (m.occluded) {
                 HRESULT test=m.swap->Present(0,DXGI_PRESENT_TEST);
                 if (FAILED(test)) m.lastError=test;
-                else if (test!=DXGI_STATUS_OCCLUDED) { m.occluded=false; m.redrawNeeded=true; }
+                else if (test!=DXGI_STATUS_OCCLUDED) { logf("Mirror no longer occluded"); m.occluded=false; m.redrawNeeded=true; }
                 else { WaitForSingleObject(g_wake,50); continue; }
             }
             HANDLE waits[]={g_wake,m.waitable};
@@ -1420,9 +1478,9 @@ static DWORD WINAPI renderWorker(LPVOID) {
             logf("capture/presentation failed: 0x%08lx",(unsigned long)m.lastError);
             destroyPipeline(m); ready=false; appliedEnabled=false; showMirror(false); retryAt=GetTickCount64()+500;
         }
-        if (ready && g_cfg.log && GetTickCount64()>=reportAt) {
-            logf("diagnostics: presents=%llu desktop_copies=%llu accumulated_frames=%llu last_capture_age_ms=%.2f active_source=%d queue_limit=1",
-                 m.presents,m.captures,m.accumulated,m.frameAgeMs,m.activeSource);
+        if (active && GetTickCount64()>=reportAt) {
+            logf("diagnostics: presents/s=%.1f copies/s=%.1f accumulated_frames=%llu last_capture_age_ms=%.2f active_source=%d low_latency=%d vsync=%d occluded=%d",
+                 presentRate,copyRate,m.accumulated,m.frameAgeMs,m.activeSource,int(m.lowLatency),int(m.vsync),int(m.occluded));
             reportAt=GetTickCount64()+5000;
         }
     }

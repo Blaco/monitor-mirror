@@ -71,6 +71,8 @@ The build produces a single `mirror.exe` with the Borderless Gaming worker embed
 | **Floating window** | Show the mirror in a separate window instead of on a dedicated target monitor. |
 | **Log to file** | Write diagnostic output to `mirror.log`. |
 
+After an unexpected pause or desktop refresh, right-click the tray icon and select **Export recent log to Desktop…**. The export includes recent Windows notifications, capture and recovery events, and frame activity. It works with **Log to file** off.
+
 ## Magnifier
 
 The Magnifier tab adds a configurable lens on the mirrored output only.
