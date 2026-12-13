@@ -37,7 +37,7 @@ struct MagnifierConfig {
     int mode = 0;       // 0 toggle hotkey, 1 hold hotkey, 2 always on
     int shape = 0;      // 0 ellipse, 1 rectangle, 2 rounded rectangle
     int width = 420, height = 300, zoom = 200; // percent
-    int edge = 0;       // 0 clip at image edge, 1 keep lens inside image
+    int edge = 1;       // 0 clip at image edge, 1 keep lens inside image
     int border = 3, color = 0xFFFFFF; // COLORREF, packed RGB
     int feather = 0; // inward edge blend in target pixels
     bool sharp = false;

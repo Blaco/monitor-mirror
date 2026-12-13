@@ -962,7 +962,7 @@ static void createOptionTooltips(HWND hwnd, DlgState* s, HINSTANCE hi) {
     add(s->hMagW,L"Lens width in target image pixels, 64 to 4096. Automatically limited to the image size. Arrow keys adjust one pixel at a time.");
     add(s->hMagH,L"Lens height in target image pixels, 64 to 4096. Automatically limited to the image size. Arrow keys adjust one pixel at a time.");
     add(s->hMagZoom,L"Magnification relative to the normal mirror, 125 to 800 percent. The original capture texture is sampled. Arrow keys adjust one percent at a time.");
-    add(s->hMagEdge,L"Clip the lens at the image edge or shift it inside. The source sample stays centered on the actual cursor; near edges the outermost source pixels are repeated.");
+    add(s->hMagEdge,L"Stop the lens frame at the image edge while the pointer pans the magnified view, or let the lens follow the pointer and clip it at the edge.");
     add(s->hMagBorder,L"Border thickness in target pixels, 0 to 20. Zero removes the border.");
     add(s->hMagFeather,L"Blend the outer lens edge into the normal image. Zero keeps a crisp edge.");
     add(s->hMagSharp,L"Use nearest-neighbor sampling inside the lens instead of smooth linear interpolation.");
@@ -1178,7 +1178,7 @@ static void createControls(HWND hwnd, DlgState* s, HINSTANCE hi, const std::wstr
     label(L"Lens shape",mx,my+244,176);
     s->hMagShape=combo(ID_MAG_SHAPE,mx+180,my+244,236,{L"Ellipse / circle",L"Rectangle / square",L"Rounded rectangle"});
     label(L"Image edge behavior",mx,my+282,176);
-    s->hMagEdge=combo(ID_MAG_EDGE,mx+180,my+282,236,{L"Clip at image edge",L"Keep lens inside image"});
+    s->hMagEdge=combo(ID_MAG_EDGE,mx+180,my+282,236,{L"Clip at image edge",L"Stop lens at edge"});
     label(L"Border color",mx,my+320,176);
     s->hMagColor=track(makeButton(hwnd,hi,ID_MAG_COLOR,L"Choose color…",mx+180,my+320,236,30));
     SetWindowSubclass(s->hMagColor,BtnSub,1,(DWORD_PTR)s);
