@@ -723,7 +723,12 @@ void Mirror::updateLens() {
             float x=(pt.x-r.left-cropX+0.5f)/cropW, y=(pt.y-r.top-cropY+0.5f)/cropH;
             auto g=MakeLensGeometry(x,y,rotation,flipH,flipV,drawX,drawY,drawW,drawH,
                                     magnifier.width,magnifier.height,magnifier.edge==1);
-            visible=g.visible; ax=g.ax; ay=g.ay; cx=g.cx; cy=g.cy; hw=g.hw; hh=g.hh;
+            // Keep the source pixel under the pointer aligned as the lens frame stops.
+            const float inverseZoom=100.f/magnifier.zoom;
+            visible=g.visible;
+            ax=g.ax-(g.ax-g.cx)*inverseZoom;
+            ay=g.ay-(g.ay-g.cy)*inverseZoom;
+            cx=g.cx; cy=g.cy; hw=g.hw; hh=g.hh;
         }
     }
     if(visible!=lensVisible || (visible && (ax!=lensAX || ay!=lensAY || cx!=lensCX || cy!=lensCY || hw!=lensHalfW || hh!=lensHalfH))) redrawNeeded=true;
@@ -844,9 +849,6 @@ void Mirror::renderFrame() {
         float ox0 = std::min(ax,bx), oy0 = std::min(ay,by), ox1 = std::max(ax,bx), oy1 = std::max(ay,by);
         float rx = drawX + ox0 * drawW, ry = drawY + oy0 * drawH;
         float rw = (ox1 - ox0) * drawW, rh = (oy1 - oy0) * drawH;
-        // Keep the pointer readable at normal size; move its hotspot along
-        // with the sampled area when the lens is shifted in from an edge.
-        if(lensVisible) {rx+=lensCX-lensAX; ry+=lensCY-lensAY;}
         if (rx + rw > drawX && ry + rh > drawY && rx < drawX + drawW && ry < drawY + drawH) {
             if (curMask) {
                 ctx->PSSetShader(psMask.Get(),nullptr,0);
