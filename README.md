@@ -72,6 +72,18 @@ This produces `mirror.exe`. The first launch opens the setup window.
 
 After an unexpected pause or desktop refresh, right-click the tray icon and select **Export recent log to Desktop…**. The export includes recent Windows notifications, capture and recovery events, and frame activity. It works with **Log to file** off.
 
+### NVIDIA background frame limit
+
+If the mirror gets choppy when you switch away from Setup or close it, NVIDIA's **Background Application Max Frame Rate** may be capping `mirror.exe`. Mirror usually runs in the background while you work in another app.
+
+1. In **NVIDIA Control Panel**, open **Manage 3D settings → Program Settings**.
+2. Select **Active Monitor Mirror**, or use **Add → Browse** to select the `mirror.exe` you run.
+3. Set **Background Application Max Frame Rate** to **Off** for Mirror and click **Apply**.
+4. Quit Mirror from the tray and relaunch it. If you use both builds or move the executable, check the profile for each executable path.
+
+This per-program setting preserves your global frame limit. You can also enable **Low latency** in Mirror to skip submitting unchanged frames. Mirror's own settings cannot override the driver cap.
+
+
 ## Magnifier
 
 The Magnifier tab adds a configurable lens on the mirrored output only.
